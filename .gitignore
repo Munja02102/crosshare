@@ -1,0 +1,10 @@
+# Sadrži tajni ključ i IP adresu, nikad ne ide u git.
+config.json
+
+# Izgrađeni program
+*.exe
+
+# Radna kopija dev grane (git worktree)
+/dev/
+
+.claude/settings.local.json

@@ -1,0 +1,828 @@
+package main
+
+import (
+	"log"
+	"runtime"
+	"sync"
+	"time"
+
+	"crossshare/internal/win"
+)
+
+// The arbiter lets two people share one Windows desktop. Windows has a single
+// real cursor and a single focused window, so the arbiter lends them out:
+//
+//   - The focus belongs to whoever pressed a key or clicked last. When the other
+//     person acts, their input waits in a queue while their own window is
+//     brought back, then it is delivered there.
+//   - The real cursor belongs to whoever needs it. The other person's cursor is
+//     drawn as a coloured picture (see overlay.go).
+//
+// While only the local person is active nothing is queued or delayed: the hook
+// lets their input straight through.
+
+type user int
+
+const (
+	local  user = 0
+	remote user = 1
+)
+
+func (u user) other() user { return 1 - u }
+
+type evKind uint8
+
+const (
+	evMove evKind = iota + 1
+	evButton
+	evWheel
+	evKey
+	evCall
+)
+
+type event struct {
+	kind     evKind
+	down     bool
+	ext      bool
+	horiz    bool
+	button   uint8 // 0 left, 1 right, 2 middle, 3 and 4 side buttons
+	vk, scan uint16
+	dx, dy   int32
+	wheel    int32
+	pt       win.Point // where the user's cursor was
+	at       time.Time
+	call     func()
+}
+
+const (
+	cursorIdle  = 400 * time.Millisecond  // after this the other person may borrow the cursor
+	staleClick  = 1500 * time.Millisecond // clicks that waited longer are dropped
+	pushPause   = 500 * time.Millisecond  // a push at the edge starts over after this
+	menuKeyHold = 1500 * time.Millisecond // Alt or Win protects the focus this long
+	passing     = 40 * time.Millisecond   // the longest a key takes from the hook into Windows
+	maxQueue    = 2000
+	readTimeout = 60 * time.Millisecond
+)
+
+type person struct {
+	pos      win.Point
+	held     map[uint16]event // keys physically down
+	live     map[uint16]event // keys Windows currently sees as down for this person
+	buttons  uint8            // mouse buttons Windows sees as down for this person
+	fg       win.HWND         // window this person works in
+	focus    win.HWND
+	missed   win.HWND // had the focus when their field could not be restored
+	lastMove time.Time
+	pushed   int32 // how far they have pushed past the edge
+	pushAt   time.Time
+	lastKey  time.Time
+	passed   event // the last key the hook let through
+	clickPt  win.Point
+	clickAt  time.Time
+	queue    []event
+	pending  int // queued or being delivered
+}
+
+// warp records where the real cursor was before we moved it.
+type warp struct {
+	from win.Point
+	at   time.Time
+}
+
+type arbiter struct {
+	mu          sync.Mutex
+	p           [2]person
+	focusOwner  user
+	cursorOwner user
+	present     bool // the remote person is on this desktop
+	away        bool // the local person is on the other desktop
+	connected   bool
+	peerRight   bool
+	edgePush    int32   // how far a person must push past the edge to cross
+	warps       [8]warp // our latest moves of the real cursor
+	warpNext    int
+
+	wake   chan struct{}
+	send   func(event)     // forwards local input to the other computer
+	enter  func(y float64) // local person crosses over
+	leave  func(y float64) // remote person goes back
+	recall func()          // local person returns by hotkey
+	redraw func()          // cursors changed
+	paste  func()          // somebody on this desktop pressed Ctrl+V
+	swaps  int             // focus changes, for tests and logs
+}
+
+func newArbiter(peerRight bool) *arbiter {
+	a := &arbiter{wake: make(chan struct{}, 1), peerRight: peerRight}
+	for i := range a.p {
+		a.p[i].held = map[uint16]event{}
+		a.p[i].live = map[uint16]event{}
+	}
+	a.p[local].pos = win.CursorPos()
+	nop := func(float64) {}
+	a.send, a.enter, a.leave = func(event) {}, nop, nop
+	a.recall, a.redraw, a.paste = func() {}, func() {}, func() {}
+	return a
+}
+
+func isModifier(vk uint16) bool { return vk >= 0xA0 && vk <= 0xA5 || vk == 0x5B || vk == 0x5C }
+func opensMenu(vk uint16) bool  { return vk == 0xA4 || vk == 0xA5 || vk == 0x5B || vk == 0x5C }
+
+func clamp(p win.Point, r win.Rect) win.Point {
+	return win.Point{X: min(max(p.X, r.Left), r.Right-1), Y: min(max(p.Y, r.Top), r.Bottom-1)}
+}
+
+func abs32(v int32) int32 { return max(v, -v) }
+
+func (a *arbiter) signal() {
+	select {
+	case a.wake <- struct{}{}:
+	default:
+	}
+}
+
+// push queues an event. The caller holds mu.
+func (a *arbiter) push(u user, e event) {
+	p := &a.p[u]
+	e.at = time.Now()
+	if n := len(p.queue); e.kind == evMove && n > 0 && p.queue[n-1].kind == evMove {
+		p.queue[n-1].pt = e.pt
+		return
+	}
+	if len(p.queue) >= maxQueue && e.kind != evCall && !(e.kind == evKey && !e.down) && !(e.kind == evButton && !e.down) {
+		return
+	}
+	p.queue = append(p.queue, e)
+	p.pending++
+	a.signal()
+}
+
+// do runs f on the delivery thread, in order with the user's other input.
+// The caller holds mu.
+func (a *arbiter) do(u user, f func()) { a.push(u, event{kind: evCall, call: f}) }
+
+// ---- local, physical input (called from the hook thread; must stay quick) ----
+
+// physicalMove returns true if Windows must not see the event.
+func (a *arbiter) physicalMove(pt win.Point) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	cur := win.CursorPos()
+	dx, dy := pt.X-cur.X, pt.Y-cur.Y
+	// If we moved the cursor just now, Windows may have worked out pt from an
+	// older place, even from several moves ago. The smallest step is the true one.
+	for _, w := range a.warps {
+		if time.Since(w.at) < 100*time.Millisecond {
+			if x, y := pt.X-w.from.X, pt.Y-w.from.Y; abs32(x)+abs32(y) < abs32(dx)+abs32(dy) {
+				dx, dy = x, y
+			}
+		}
+	}
+	if a.away {
+		if dx != 0 || dy != 0 {
+			a.send(event{kind: evMove, dx: dx, dy: dy})
+		}
+		return true
+	}
+	p := &a.p[local]
+	p.lastMove = time.Now()
+	direct := a.cursorOwner == local && p.pending == 0
+	raw := pt
+	if !direct {
+		raw = win.Point{X: p.pos.X + dx, Y: p.pos.Y + dy}
+	}
+	b := win.VirtualScreen()
+	from := p.pos.X
+	if direct {
+		from = cur.X
+	}
+	crossed := a.pushes(p, from, raw.X, b)
+	p.pos = clamp(raw, b)
+	if a.connected && p.buttons == 0 && crossed {
+		a.goAway(b)
+		return true
+	}
+	if direct {
+		return false
+	}
+	a.push(local, event{kind: evMove, pt: p.pos})
+	a.redraw()
+	return true
+}
+
+// pushes reports whether a move from x to raw makes the person cross to the
+// other computer. Only movement made while already at the edge counts, so that
+// aiming for a button in the corner does not carry them over. The caller holds mu.
+func (a *arbiter) pushes(p *person, x, raw int32, b win.Rect) bool {
+	beyond, atEdge := raw-(b.Right-1), x >= b.Right-1
+	if !a.peerRight {
+		beyond, atEdge = b.Left-raw, x <= b.Left
+	}
+	if beyond < 0 || p.buttons != 0 || time.Since(p.pushAt) > pushPause {
+		p.pushed = 0
+	}
+	if beyond <= 0 || p.buttons != 0 {
+		return false
+	}
+	p.pushAt = time.Now()
+	if atEdge {
+		p.pushed += beyond
+	}
+	return p.pushed >= a.edgePush
+}
+
+func heightFraction(y int32, b win.Rect) float64 { return float64(y-b.Top) / float64(b.Bottom-b.Top) }
+
+// goAway hands the local person to the other computer. The caller holds mu.
+func (a *arbiter) goAway(b win.Rect) {
+	a.away = true
+	a.p[local].pushed = 0
+	a.enter(heightFraction(a.p[local].pos.Y, b))
+	a.do(local, func() {
+		a.release(local)
+		a.mu.Lock()
+		park := a.cursorOwner == local
+		pt := win.Point{X: b.Right - 1, Y: a.p[local].pos.Y}
+		a.mu.Unlock()
+		if park {
+			a.moveReal(pt)
+		}
+	})
+	a.redraw()
+}
+
+// comeBack returns the local person to this desktop at the given height.
+func (a *arbiter) comeBack(y float64) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !a.away {
+		return
+	}
+	a.away = false
+	b := win.VirtualScreen()
+	x := b.Left + 2
+	if a.peerRight {
+		x = b.Right - 3
+	}
+	a.p[local].pos = clamp(win.Point{X: x, Y: b.Top + int32(y*float64(b.Bottom-b.Top))}, b)
+	a.p[local].lastMove = time.Now()
+	clear(a.p[local].held)
+	a.push(local, event{kind: evMove, pt: a.p[local].pos})
+	a.redraw()
+}
+
+func (a *arbiter) physicalButton(btn uint8, down bool, pt win.Point) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.away {
+		a.send(event{kind: evButton, button: btn, down: down})
+		return true
+	}
+	p := &a.p[local]
+	bit := uint8(1) << btn
+	if a.cursorOwner == local && a.focusOwner == local && p.pending == 0 {
+		if down {
+			p.buttons |= bit
+			p.clickPt, p.clickAt = pt, time.Now()
+		} else {
+			p.buttons &^= bit
+			a.signal() // the other person may have been waiting for this
+		}
+		return false
+	}
+	a.push(local, event{kind: evButton, button: btn, down: down, pt: p.pos})
+	return true
+}
+
+func (a *arbiter) physicalWheel(delta int32, horiz bool) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	e := event{kind: evWheel, wheel: delta, horiz: horiz, pt: a.p[local].pos}
+	if a.away {
+		a.send(e)
+		return true
+	}
+	if a.cursorOwner == local && a.p[local].pending == 0 {
+		return false
+	}
+	a.push(local, e)
+	return true
+}
+
+func (a *arbiter) physicalKey(e event) bool {
+	e.kind = evKey
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	p := &a.p[local]
+	if e.down {
+		p.held[e.vk] = e
+	} else {
+		delete(p.held, e.vk)
+	}
+	// Ctrl+Alt+Home: everybody back to their own computer.
+	if e.vk == 0x24 && e.down && (has(p.held, 0xA2) || has(p.held, 0xA3)) && (has(p.held, 0xA4) || has(p.held, 0xA5)) {
+		if a.away {
+			a.recall()
+		} else if a.present {
+			a.leaveRemote(0.5)
+		}
+		return true
+	}
+	if a.away {
+		a.send(e)
+		return true
+	}
+	a.notePaste(p, e)
+	if a.focusOwner == local && p.pending == 0 {
+		p.lastKey = time.Now()
+		p.passed = e
+		p.passed.at = p.lastKey
+		if e.down {
+			p.live[e.vk] = e
+		} else {
+			delete(p.live, e.vk)
+			a.signal()
+		}
+		return false
+	}
+	a.push(local, e)
+	return true
+}
+
+// notePaste reports Ctrl+V. The caller holds mu.
+func (a *arbiter) notePaste(p *person, e event) {
+	if e.down && e.vk == 'V' && (has(p.held, 0xA2) || has(p.held, 0xA3)) {
+		a.paste()
+	}
+}
+
+func has(m map[uint16]event, k uint16) bool { _, ok := m[k]; return ok }
+
+// ---- remote input (called from the network) ----
+
+func (a *arbiter) remoteEnter(y float64) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	b := win.VirtualScreen()
+	x := b.Left
+	if a.peerRight {
+		x = b.Right - 1
+	}
+	a.p[remote].pos = clamp(win.Point{X: x, Y: b.Top + int32(y*float64(b.Bottom-b.Top))}, b)
+	clear(a.p[remote].held)
+	a.present = true
+	a.p[remote].pushed = 0
+	a.redraw()
+}
+
+// leaveRemote sends the remote person home. The caller holds mu.
+func (a *arbiter) leaveRemote(y float64) {
+	if !a.present {
+		return
+	}
+	a.dropRemote()
+	a.leave(y)
+}
+
+// dropRemote forgets the remote person and lets go of everything they held.
+// The caller holds mu.
+func (a *arbiter) dropRemote() {
+	a.present = false
+	a.p[remote].held = map[uint16]event{}
+	// Deliver what is already queued, then hand the cursor back.
+	a.do(remote, func() {
+		a.release(remote)
+		a.mu.Lock()
+		back := a.cursorOwner == remote && !a.away
+		pt := a.p[local].pos
+		a.cursorOwner = local
+		a.mu.Unlock()
+		if back {
+			a.moveReal(pt)
+		}
+		a.redraw()
+	})
+	a.redraw()
+}
+
+func (a *arbiter) remoteInput(e event) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !a.present {
+		return
+	}
+	p := &a.p[remote]
+	switch e.kind {
+	case evMove:
+		b := win.VirtualScreen()
+		raw := win.Point{X: p.pos.X + e.dx, Y: p.pos.Y + e.dy}
+		crossed := a.pushes(p, p.pos.X, raw.X, b)
+		p.pos = clamp(raw, b)
+		p.lastMove = time.Now()
+		if p.buttons == 0 && len(p.queue) == 0 && crossed {
+			a.leaveRemote(heightFraction(p.pos.Y, b))
+			return
+		}
+		a.redraw()
+	case evKey:
+		if e.down {
+			p.held[e.vk] = e
+		} else {
+			delete(p.held, e.vk)
+		}
+		a.notePaste(p, e)
+	}
+	e.pt = p.pos
+	a.push(remote, e)
+}
+
+func (a *arbiter) setConnected(on bool) {
+	if !on {
+		a.comeBack(0.5)
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.connected = on
+	if !on && a.present {
+		a.dropRemote()
+	}
+}
+
+// ---- delivery ----
+
+// blocked reports whether u must wait because the other person is in the middle
+// of something that a focus change would break. The caller holds mu.
+func (a *arbiter) blocked(u user, k evKind) bool {
+	o := &a.p[u.other()]
+	if k == evCall || k == evMove {
+		return false
+	}
+	if o.buttons != 0 {
+		return u == local || k != evWheel // the remote person can scroll without the cursor
+	}
+	if k != evWheel && a.focusOwner == u.other() && time.Since(o.lastKey) < menuKeyHold {
+		for vk := range o.live {
+			if opensMenu(vk) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// next picks the event to deliver, oldest first, but stays with the current
+// focus owner for a moment so that letters travel in groups.
+// The caller holds mu.
+func (a *arbiter) next() (user, event, bool) {
+	best, found := local, false
+	for _, u := range []user{a.focusOwner, a.focusOwner.other()} {
+		q := a.p[u].queue
+		if len(q) == 0 || a.blocked(u, q[0].kind) {
+			continue
+		}
+		if !found {
+			best, found = u, true
+		} else if a.p[best].queue[0].at.Sub(q[0].at) > 30*time.Millisecond {
+			best = u
+		}
+	}
+	if !found {
+		return 0, event{}, false
+	}
+	p := &a.p[best]
+	e := p.queue[0]
+	p.queue = p.queue[1:]
+	return best, e, true
+}
+
+// run delivers queued input. It must be the only caller of the methods below.
+func (a *arbiter) run() {
+	runtime.LockOSThread()
+	win.PrioritizeThread(win.PriorityHigh)
+	tick := time.NewTicker(50 * time.Millisecond) // re-checks people who were blocked
+	defer tick.Stop()
+	for {
+		a.mu.Lock()
+		u, e, ok := a.next()
+		a.mu.Unlock()
+		if !ok {
+			select {
+			case <-a.wake:
+			case <-tick.C:
+			}
+			continue
+		}
+		a.deliver(u, e)
+		a.mu.Lock()
+		a.p[u].pending--
+		a.mu.Unlock()
+	}
+}
+
+func (a *arbiter) deliver(u user, e event) {
+	p := &a.p[u]
+	switch e.kind {
+	case evCall:
+		e.call()
+	case evMove:
+		if a.takeCursor(u, false) {
+			a.moveReal(e.pt)
+		}
+	case evWheel:
+		if time.Since(e.at) > staleClick || u == remote && a.scrollInPlace(e) || !a.takeCursor(u, true) {
+			return
+		}
+		f := uint32(win.MouseWheel)
+		if e.horiz {
+			f = win.MouseHWheel
+		}
+		a.moveReal(e.pt)
+		win.Send(win.Mouse(0, 0, uint32(e.wheel), f, win.Tag))
+	case evButton:
+		a.deliverButton(u, e)
+	case evKey:
+		if !e.down {
+			a.mu.Lock()
+			live := has(p.live, e.vk)
+			delete(p.live, e.vk)
+			a.mu.Unlock()
+			if live {
+				a.keyUp(e)
+			}
+			return
+		}
+		if !a.takeFocus(u, true) {
+			return
+		}
+		a.mu.Lock()
+		p.live[e.vk] = e
+		p.lastKey = time.Now()
+		a.mu.Unlock()
+		win.Send(keyInput(e, false))
+	}
+}
+
+func (a *arbiter) deliverButton(u user, e event) {
+	p := &a.p[u]
+	bit := uint8(1) << e.button
+	if !e.down {
+		a.mu.Lock()
+		live := p.buttons&bit != 0
+		p.buttons &^= bit
+		a.mu.Unlock()
+		if live {
+			a.moveReal(e.pt)
+			win.Send(buttonInput(e.button, false))
+		}
+		return
+	}
+	if time.Since(e.at) > staleClick {
+		return
+	}
+	// A click brings its own window forward, except on windows that never take
+	// focus; there the person's keyboard must stay where it was.
+	root := win.RootAt(e.pt)
+	if !a.takeFocus(u, root == p.fg || win.NoActivate(root)) || !a.takeCursor(u, true) {
+		return
+	}
+	a.mu.Lock()
+	p.buttons |= bit
+	p.clickPt, p.clickAt = e.pt, time.Now()
+	a.mu.Unlock()
+	a.moveReal(e.pt)
+	win.Send(buttonInput(e.button, true))
+}
+
+// scrollInPlace scrolls for the remote person without the real cursor, so that
+// it does not jump back and forth while the local person is moving it.
+func (a *arbiter) scrollInPlace(e event) bool {
+	a.mu.Lock()
+	l, held := &a.p[local], a.p[remote].held
+	busy := a.cursorOwner == local && !a.away && (l.buttons != 0 || time.Since(l.lastMove) < cursorIdle)
+	ctrl, shift := has(held, 0xA2) || has(held, 0xA3), has(held, 0xA0) || has(held, 0xA1)
+	a.mu.Unlock()
+	return busy && win.PostWheel(e.pt, e.wheel, e.horiz, ctrl, shift)
+}
+
+// takeCursor lends the real cursor to u. Without force the remote person only
+// gets it while the local mouse is resting.
+func (a *arbiter) takeCursor(u user, force bool) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.cursorOwner == u {
+		return !(u == local && a.away)
+	}
+	o := &a.p[u.other()]
+	if o.buttons != 0 || u == local && a.away {
+		return false
+	}
+	if !force && u == remote && !a.away && time.Since(o.lastMove) < cursorIdle {
+		return false
+	}
+	a.cursorOwner = u
+	a.redraw()
+	return true
+}
+
+func (a *arbiter) moveReal(pt win.Point) {
+	from := win.CursorPos()
+	if from == pt {
+		return
+	}
+	a.mu.Lock()
+	a.warps[a.warpNext%len(a.warps)] = warp{from, time.Now()}
+	a.warpNext++
+	a.mu.Unlock()
+	win.Send(win.MoveTo(pt, win.Tag))
+}
+
+// takeFocus gives u the keyboard. With restore, the window u was working in is
+// brought back first. It returns false if input must not be delivered.
+func (a *arbiter) takeFocus(u user, restore bool) bool {
+	a.mu.Lock()
+	if a.focusOwner == u {
+		a.mu.Unlock()
+		return true
+	}
+	o := &a.p[u.other()]
+	p := &a.p[u]
+	if u == remote && restore && p.fg != 0 && !win.IsWindow(p.fg) {
+		// Their window is gone. They have to click somewhere first, or their
+		// text would land in the local person's window.
+		a.mu.Unlock()
+		return false
+	}
+	a.focusOwner = u // from here on the hook queues the local person's keys
+	a.swaps++
+	clickPt, clickAt, passed := o.clickPt, o.clickAt, o.passed
+	o.passed = event{}
+	a.mu.Unlock()
+
+	// A key the hook has just let through may still be on its way, and the window
+	// may not have read it yet. Letting go of Shift before that would turn a
+	// capital into a small letter.
+	if passed.vk != 0 {
+		for end := passed.at.Add(passing); win.KeyIsDown(int(passed.vk)) != passed.down && time.Now().Before(end); {
+			time.Sleep(500 * time.Microsecond)
+		}
+	}
+	win.WaitRead(readTimeout)
+	a.release(u.other())
+	// A very recent click may not have brought its window forward yet.
+	if time.Since(clickAt) < 100*time.Millisecond {
+		if root := win.RootAt(clickPt); root != 0 && !win.NoActivate(root) {
+			for end := time.Now().Add(40 * time.Millisecond); win.Foreground() != root && time.Now().Before(end); {
+				time.Sleep(time.Millisecond)
+			}
+		}
+	}
+	fg, focus := win.Foreground(), win.FocusedControl()
+	// If their field could not be restored last time and nothing changed since,
+	// the field they really want is still the remembered one.
+	if fg != o.fg || focus != o.missed || focus == 0 {
+		o.focus = focus
+	}
+	o.fg, o.missed = fg, 0
+
+	ok := true
+	if restore && win.IsWindow(p.fg) {
+		if ok = win.Activate(p.fg, 150*time.Millisecond); !ok {
+			log.Printf("prozor %q nije mogao da dobije fokus", win.Title(p.fg))
+		} else if win.IsWindow(p.focus) {
+			p.missed = restoreField(p.fg, p.focus)
+		}
+	}
+	if !ok {
+		a.mu.Lock()
+		a.focusOwner = u.other()
+		a.mu.Unlock()
+		a.pressModifiers(u.other())
+		return false
+	}
+	a.pressModifiers(u)
+	return true
+}
+
+// restoreField puts the caret back in the field the person was in, because not
+// every program does that itself. A program may still be busy becoming active
+// and move the caret afterwards, so the result is checked once it has caught up.
+// It returns zero, or the control that has the focus instead.
+func restoreField(window, field win.HWND) win.HWND {
+	var now win.HWND
+	for range 4 {
+		win.Settle(window)
+		if now = win.FocusedControl(); now == field {
+			return 0
+		}
+		win.FocusControl(field)
+	}
+	win.Settle(window)
+	if now = win.FocusedControl(); now == field {
+		return 0
+	}
+	return now
+}
+
+// release lets go of every key and button Windows sees as down for u.
+func (a *arbiter) release(u user) {
+	a.mu.Lock()
+	p := &a.p[u]
+	keys, buttons := p.live, p.buttons
+	p.live, p.buttons = map[uint16]event{}, 0
+	a.mu.Unlock()
+	for _, e := range keys {
+		a.keyUp(e)
+	}
+	for b := uint8(0); b < 5; b++ {
+		if buttons&(1<<b) != 0 {
+			win.Send(buttonInput(b, false))
+		}
+	}
+}
+
+// pressModifiers restores Shift, Ctrl and so on if u is still holding them.
+func (a *arbiter) pressModifiers(u user) {
+	a.mu.Lock()
+	p := &a.p[u]
+	var in []win.Input
+	for vk, e := range p.held {
+		if isModifier(vk) && !has(p.live, vk) {
+			p.live[vk] = e
+			in = append(in, keyInput(e, false))
+		}
+	}
+	a.mu.Unlock()
+	win.Send(in...)
+}
+
+func (a *arbiter) keyUp(e event) {
+	if opensMenu(e.vk) {
+		// Stops Windows from opening a menu because Alt or Win was pressed alone.
+		// A real, undisturbed tap is still recognised by the key-up below when
+		// nothing was released early.
+		if a.interrupted(e) {
+			win.Send(win.Key(win.VKMarker, 0, 0, win.Tag), win.Key(win.VKMarker, 0, win.KeyUp, win.Tag))
+		}
+	}
+	win.Send(keyInput(e, true))
+}
+
+// interrupted reports whether a key is let go by us rather than by the person.
+func (a *arbiter) interrupted(e event) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return has(a.p[local].held, e.vk) || has(a.p[remote].held, e.vk)
+}
+
+func keyInput(e event, up bool) win.Input {
+	var f uint32
+	if e.ext {
+		f |= win.KeyExtended
+	}
+	if up {
+		f |= win.KeyUp
+	}
+	return win.Key(e.vk, e.scan, f, win.Tag)
+}
+
+func buttonInput(b uint8, down bool) win.Input {
+	flags := [5][2]uint32{
+		{win.MouseLeftUp, win.MouseLeftDown}, {win.MouseRightUp, win.MouseRightDown}, {win.MouseMiddleUp, win.MouseMiddleDown},
+		{win.MouseXUp, win.MouseXDown}, {win.MouseXUp, win.MouseXDown},
+	}
+	i, data := 0, uint32(0)
+	if down {
+		i = 1
+	}
+	if b >= 3 {
+		data = uint32(b - 2)
+	}
+	return win.Mouse(0, 0, data, flags[b][i], win.Tag)
+}
+
+type cursorView struct {
+	remotePos, localPos   win.Point
+	showRemote, showLocal bool
+}
+
+func (a *arbiter) view() cursorView {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return cursorView{
+		remotePos: a.p[remote].pos, localPos: a.p[local].pos,
+		showRemote: a.present,
+		showLocal:  a.present && !a.away && a.cursorOwner == remote,
+	}
+}
+
+// stop releases everything both people hold, before the program exits.
+func (a *arbiter) stop() {
+	done := make(chan struct{})
+	a.mu.Lock()
+	a.do(local, func() { a.release(local); a.release(remote); close(done) })
+	a.mu.Unlock()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+	}
+}
