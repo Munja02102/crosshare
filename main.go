@@ -26,7 +26,16 @@ func main() {
 	helper := flag.Bool("drag", false, "pomaže pri prevlačenju fajlova; program ga sam pokreće")
 	reopen := flag.Bool("settings", false, "odmah otvara podešavanja")
 	version := flag.Bool("version", false, "ispisuje verziju; program tako proverava novu verziju")
+	news := flag.Bool("news", false, "odmah otvara prozor sa verzijama")
+	describe := flag.String("describe", "", "upisuje opis ove verzije u fajl; koristi ga tools/release.ps1")
 	flag.Parse()
+	if *describe != "" {
+		if err := describeTo(*describe); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if *version {
 		fmt.Println(buildTime())
 		return
@@ -67,7 +76,6 @@ func main() {
 	if err != nil {
 		fatal(err.Error())
 	}
-	go forgetOldProgram(exe)
 	auto, err := newAutostart(*path)
 	if err != nil {
 		fatal(err.Error())
@@ -79,26 +87,22 @@ func main() {
 	}
 	color, _ := parseColor(cfg.CursorColor)
 	var again, updated atomic.Bool
-	set.live, set.pause, set.update, set.version = n.live, n.setPaused, n.up.accept, n.up.mine.version()
+	set.live, set.pause, set.update = n.live, n.setPaused, n.up
+	show := func(page string) {
+		if err := set.open(page); err != nil {
+			log.Printf("prozor nije mogao da se otvori: %v", err)
+		}
+	}
 	t := startTray(color, trayActions{
 		console: func() {
 			if err := con.open(); err != nil {
 				log.Printf("konzola nije mogla da se otvori: %v", err)
 			}
 		},
-		settings: func() {
-			go func() {
-				if err := set.open(); err != nil {
-					log.Printf("podešavanja nisu mogla da se otvore: %v", err)
-				}
-			}()
-		},
-		pause: n.setPaused,
-		update: func() {
-			go n.up.accept()
-			go set.open() // shows how it goes
-		},
-		stop: quit,
+		settings: func() { go show("/") },
+		versions: func() { go show("/verzije") },
+		pause:    n.setPaused,
+		stop:     quit,
 	})
 	n.up.ready(t.offer, func() { updated.Store(true); again.Store(true); quit() })
 	set.apply = func(c config) {
@@ -109,7 +113,10 @@ func main() {
 	}
 	set.restart = func() { again.Store(true); quit() }
 	if *reopen {
-		go set.open()
+		go show("/")
+	}
+	if *news {
+		go show("/verzije")
 	}
 	n.onStatus(func(connected bool) { t.set(connected, n.paused.Load()) })
 
@@ -135,7 +142,11 @@ upiši IP adresu drugog računara (ovaj je %s).
 	n.stop()
 	con.close()
 	if again.Load() {
-		start := func() error { return exec.Command(exe, "-restarted", "-settings", "-config", *path).Start() }
+		page := "-settings"
+		if updated.Load() {
+			page = "-news"
+		}
+		start := func() error { return exec.Command(exe, "-restarted", page, "-config", *path).Start() }
 		err := start()
 		if err != nil && updated.Load() {
 			if err = undoUpdate(exe); err == nil {

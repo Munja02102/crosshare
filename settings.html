@@ -38,6 +38,7 @@ button, input { font: inherit; color: inherit; }
 #me { view-transition-name: me; }
 .where { display: flex; gap: 12px; align-items: baseline; font-weight: 600; }
 .where span { font-weight: 400; }
+.where .plain { height: auto; padding: 0; }
 .name {
   display: block; width: 100%; height: 124px; margin: 0; padding: 0; border: 0; background: none; outline: 0;
   font-size: 104px; line-height: 124px; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; overflow: hidden;
@@ -152,7 +153,7 @@ footer .box { height: 34px; padding-top: 2px; text-align: center; }
 
 <main id="halves">
   <section class="half" id="me" aria-label="Ovaj računar">
-    <div class="where">Ovaj računar <span id="ips"></span></div>
+    <div class="where">Ovaj računar <span id="ips"></span><button type="button" class="plain" id="versions">Verzije</button></div>
     <input class="name" id="name" maxlength="24" spellcheck="false" autocomplete="off" aria-label="Tvoje ime" aria-describedby="me-now">
     <p class="now" id="me-now"></p>
     <div class="controls">
@@ -215,7 +216,7 @@ footer .box { height: 34px; padding-top: 2px; text-align: center; }
 <footer>
   <span>Prevuci fajl preko ivice, ili ga kopiraj ovde i pastuj tamo.</span>
   <label>Odmah šalji fajlove do <input class="box w2" type="number" id="prefetch_mb" min="0" max="1000000" required> MB</label>
-  <div id="news" role="status"><span></span><button type="button" class="solid" id="update">Ažuriraj</button></div>
+  <div id="news" role="status"><span></span><button type="button" class="solid" id="update">Pogledaj</button></div>
   <div id="lane" aria-live="off"></div>
 </footer>
 <div id="say" role="alert"></div>
@@ -488,14 +489,7 @@ $('pause').onclick = async () => {
   const on = !now.paused
   try { if (!(await ask('/pause', { on })).ok) throw 0 } catch { if (!ended) say('Pauza nije promenjena, program ne odgovara.') }
 }
-$('update').onclick = async () => {
-  $('update').disabled = true
-  try {
-    const r = await ask('/update', {})
-    if (!r.ok) say('Ne može: ' + (await r.json()).error)
-  } catch { if (!ended) say('Program ne odgovara.') }
-  $('update').disabled = false
-}
+$('update').onclick = $('versions').onclick = () => { if (!ended) location.replace('/verzije#' + token) } // a page with a past could not close its window
 
 let sayTimer = 0
 function say(text, stay) {
@@ -540,15 +534,13 @@ function update(v) {
     if (value($('peer')) === saved.peer) $('peer').value = v.peer
     saved.peer = v.peer
   }
-  const who = v.guest || 'Drugi računar'
   text($('news').firstElementChild, news.state === 'loading' ? 'Preuzimam novu verziju programa…' :
-    news.failed ? 'Ažuriranje nije uspelo: ' + news.failed : news.state === 'offer' ? `${who} ima noviju verziju programa, od ${news.version}` : $('news').firstElementChild.textContent)
-  text($('update'), news.failed ? 'Pokušaj ponovo' : 'Ažuriraj')
+    news.failed ? 'Ažuriranje nije uspelo: ' + news.failed : news.state === 'offer' ? `Spremna je nova verzija, ${news.version}. Pogledaj šta je novo.` : $('news').firstElementChild.textContent)
   $('update').hidden = news.state !== 'offer'
   $('news').classList.toggle('on', news.state === 'offer' || news.state === 'loading')
   if (text($('guest-name'), v.connected ? v.guest || 'Gost' : 'Nema ga')) fit()
   text($('me-now'), v.away ? 'Sada radiš na drugom računaru.' : 'Klikni na ime da ga promeniš.')
-  text($('guest-now'), !v.connected ? 'Pokreni CrosShare i na drugom računaru.' : (v.present ? 'Sada radi na tvom računaru.' : 'Radi na svom računaru.') + (news.state === 'older' ? ' Ima stariju verziju programa, neka klikne Ažuriraj.' : ''))
+  text($('guest-now'), !v.connected ? 'Pokreni CrosShare i na drugom računaru.' : (v.present ? 'Sada radi na tvom računaru.' : 'Radi na svom računaru.') + (news.state === 'older' ? ' Ima stariju verziju programa.' : ''))
   parcels(v.files || [])
   wake()
 }
@@ -599,7 +591,8 @@ async function listen() {
     end('Program se ažurira. Prozor će se sam otvoriti.')
     return setTimeout(() => close(), 1500)
   }
-  end('Program više ne radi ili je otvoren novi prozor. Podešavanja su u ikoni pored sata.')
+  end('Program više ne radi ili je otvoren novi prozor. Ovaj se zatvara.')
+  setTimeout(() => close(), 4000)
 }
 
 async function start() {
@@ -608,7 +601,8 @@ async function start() {
     saved = a.config
     $('name').placeholder = a.computer
     $('autostart').checked = a.autostart
-    $('ips').textContent = `${a.ips?.join(', ') || 'bez mreže'}, verzija ${a.version}`
+    $('ips').textContent = a.ips?.join(', ') || 'bez mreže'
+    $('versions').textContent = 'Verzija ' + a.version
   } catch { return end('Otvori Podešavanja ponovo iz ikone pored sata.') }
   for (const id of light) show(id)
   for (const id of heavy) $(id).value = saved[id]

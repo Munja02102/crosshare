@@ -26,8 +26,8 @@ type tray struct {
 }
 
 type trayActions struct {
-	console, settings, update, stop func()
-	pause                           func(on bool)
+	console, settings, versions, stop func()
+	pause                             func(on bool)
 }
 
 func startTray(color [3]byte, do trayActions) *tray {
@@ -55,16 +55,20 @@ func startTray(color [3]byte, do trayActions) *tray {
 				case win.WM_LBUTTONUP:
 					do.console()
 				case win.NIN_BALLOONUSERCLICK:
-					do.settings()
+					if t.newer.Load() {
+						do.versions()
+					} else {
+						do.settings()
+					}
 				case win.WM_RBUTTONUP:
 					paused := t.paused.Load()
-					items := []string{"&Prikaži konzolu", "Po&dešavanja", "Pa&uza: miševi ne prelaze"}
-					acts := []func(){do.console, do.settings, func() { do.pause(!paused) }}
+					items := []string{"&Prikaži konzolu", "Po&dešavanja", "&Verzije", "Pa&uza: miševi ne prelaze"}
+					acts := []func(){do.console, do.settings, do.versions, func() { do.pause(!paused) }}
 					if paused {
-						items[2] = "&Nastavi posle pauze"
+						items[3] = "&Nastavi posle pauze"
 					}
 					if t.newer.Load() {
-						items, acts = append(items, "&Ažuriraj program"), append(acts, do.update)
+						items[2] = "&Verzije (ima nova)"
 					}
 					items, acts = append(items, "&Zaustavi"), append(acts, do.stop)
 					if i := win.Menu(win.HWND(h), items...); i > 0 {
@@ -108,7 +112,7 @@ func (t *tray) set(connected, paused bool) {
 func (t *tray) offer(version string) {
 	t.newer.Store(version != "")
 	if version != "" {
-		t.icon.Notify(t.on.Load(), "CrosShare: ima nova verzija", "Drugi računar ima noviju verziju programa ("+version+"). Klikni ovde da je preuzmeš.")
+		t.icon.Notify(t.on.Load(), "CrosShare: ima nova verzija", "Verzija "+version+" je spremna. Klikni ovde da vidiš šta je novo.")
 	}
 }
 

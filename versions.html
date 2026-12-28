@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="sr-Latn" translate="no">
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width">
+<title>CrosShare</title>
+<style>
+/* On the left the version you have, as large as it gets. On the right what every
+   version has brought. An update is a wave in the other colour that runs over
+   the old number and leaves the new one behind. */
+:root {
+  --me: #2f9bff; --guest: #ff5a1f;
+  --ink-me: #141414; --ink-guest: #141414;
+  --black: #141414;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; min-width: 900px; min-height: 640px; display: grid; grid-template-columns: minmax(420px, 42%) 1fr;
+  background: var(--black); color: #fff; font: 15px/1.45 "Segoe UI", sans-serif;
+}
+button, input { font: inherit; color: inherit; }
+.big, h1, h2 { font-family: Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; }
+
+/* ---- what you have ---- */
+#now { position: relative; overflow: hidden; border-right: 6px solid var(--black); }
+.sheet { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 28px 44px 30px 48px; background: var(--field); color: var(--ink); }
+#have { --field: var(--me); --ink: var(--ink-me); }
+#next { --field: var(--guest); --ink: var(--ink-guest); clip-path: inset(0 0 0 100%); pointer-events: none; }
+.sheet h1 { margin: 26px 0 0 -6px; font-weight: 700; letter-spacing: -.03em; line-height: .86; white-space: nowrap; }
+.where { font-weight: 600; font-size: 17px; margin: 30px 0 0; }
+.sheet p { margin: 14px 0 0; }
+.act { margin-top: 34px; min-height: 104px; }
+.solid {
+  height: 60px; padding: 0 32px; border: 0; border-radius: 30px; cursor: pointer;
+  background: var(--ink); color: var(--field); font-size: 21px; font-weight: 600; white-space: nowrap;
+}
+.solid:hover { box-shadow: 0 0 0 5px color-mix(in srgb, var(--ink) 28%, transparent); }
+.plain { align-self: flex-start; height: 36px; padding: 0; border: 0; background: none; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+:is(button, input):focus-visible { outline: 3px solid var(--ink, #fff); outline-offset: 3px; }
+.low { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+.switch { display: flex; align-items: center; gap: 13px; font-weight: 600; cursor: pointer; }
+.switch input { appearance: none; flex: none; width: 54px; height: 30px; margin: 0; border: 3px solid var(--ink); border-radius: 15px; cursor: pointer; }
+.switch input::before { content: ""; display: block; width: 16px; height: 16px; margin: 4px; border-radius: 50%; background: var(--ink); transition: transform .2s cubic-bezier(.3, 1.6, .6, 1); }
+.switch input:checked { background: var(--ink); }
+.switch input:checked::before { background: var(--field); transform: translateX(24px); }
+
+/* ---- what every version has brought ---- */
+#list { overflow-y: auto; scrollbar-color: #555 var(--black); }
+article { display: grid; grid-template-columns: 118px 1fr; gap: 4px 30px; padding: 32px 48px 34px 40px; }
+article + article { border-top: 1px solid #3a3a3a; }
+article.new { background: var(--guest); color: var(--ink-guest); }
+article.mine { background: var(--me); color: var(--ink-me); }
+article.new, article.mine { border-top: 0; }
+article .big { font-size: 68px; line-height: .9; font-weight: 700; letter-spacing: -.02em; }
+article h2 { margin: 0; font-size: 31px; line-height: 1.1; font-weight: 600; }
+.side { display: flex; flex-direction: column; gap: 9px; }
+ul { margin: 16px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; max-width: 62ch; }
+li { display: grid; grid-template-columns: 96px 1fr; }
+li b { font-weight: 700; }
+
+#say { position: fixed; z-index: 3; left: 50%; bottom: 30px; transform: translate(-50%, 20px); max-width: 80%; padding: 13px 24px; border-radius: 24px; background: #fff; color: var(--black); font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; box-shadow: 0 0 0 4px var(--black); }
+#say.on { opacity: 1; transform: translate(-50%, 0); }
+@media (max-height: 760px) { .where { margin-top: 14px; } .act { margin-top: 20px; } .sheet h1 { margin-top: 14px; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<section id="now" aria-label="Tvoja verzija">
+  <div class="sheet" id="have">
+    <button type="button" class="plain" id="settings">Podešavanja</button>
+    <div class="where">Tvoja verzija</div>
+    <h1 class="number"></h1>
+    <p id="made"></p>
+    <p id="theirs"></p>
+    <div class="act">
+      <button type="button" class="solid" id="update" hidden></button>
+      <p id="how" role="status"></p>
+    </div>
+    <div class="low">
+      <label class="switch"><input type="checkbox" id="auto">Preuzmi novu verziju kad niko ne radi</label>
+      <button type="button" class="plain" id="back" hidden></button>
+    </div>
+  </div>
+  <div class="sheet" id="next" aria-hidden="true">
+    <div style="height: 36px"></div>
+    <div class="where">Nova verzija</div>
+    <h1 class="number"></h1>
+    <p id="pour">Preuzimam…</p>
+  </div>
+</section>
+<main id="list" tabindex="-1" aria-label="Šta je novo"></main>
+<div id="say" role="alert"></div>
+
+<script>
+'use strict'
+const $ = id => document.getElementById(id)
+const token = location.hash.slice(1)
+const ask = (path, body) => fetch(path, { method: body ? 'POST' : 'GET', headers: { 'X-Token': token }, body: body && JSON.stringify(body) })
+const calm = matchMedia('(prefers-reduced-motion: reduce)')
+let ended = false, leaving = false, known = '', guest = '', state = {}
+
+const ink = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); return .299 * r + .587 * g + .114 * b > 118 ? '#141414' : '#ffffff' }
+function paint(who, c) {
+  document.documentElement.style.setProperty('--' + who, c)
+  document.documentElement.style.setProperty('--ink-' + who, ink(c))
+}
+
+const make = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e }
+const kinds = { novo: 'Novo', bolje: 'Bolje', popravljeno: 'Popravljeno' }
+
+// A number like 1.5 fills the sheet; a date, for programs without one, is smaller.
+function number(sheet, text) {
+  const h = $(sheet).querySelector('.number')
+  h.textContent = text
+  h.style.fontSize = '100px'
+  const s = $(sheet), room = s.clientWidth - 92
+  const range = document.createRange()
+  range.selectNodeContents(h)
+  h.style.fontSize = Math.max(40, Math.min(innerHeight * .4, 330, 100 * room / range.getBoundingClientRect().width)) + 'px'
+}
+
+async function load() {
+  const v = await (await ask('/versions')).json()
+  number('have', v.mine)
+  $('made').textContent = v.made === v.mine ? '' : 'Napravljena ' + v.made
+  $('theirs').textContent = v.theirs ? `${guest || 'Drugi računar'} ima ${v.theirs === v.mine ? 'istu' : v.theirs}.` : ''
+  $('auto').checked = v.auto
+  $('back').hidden = !v.previous
+  $('back').textContent = 'Vrati prethodnu verziju, ' + v.previous
+  $('list').replaceChildren(...v.releases.map(r => {
+    const a = make('article', '', r.state), side = make('div', '', 'side'), main = make('div')
+    side.append(make('div', r.version, 'big'), make('div', r.date))
+    const list = make('ul')
+    for (const i of r.items) { const li = make('li'); li.append(make('b', kinds[i.kind] || ''), make('span', i.text)); list.append(li) }
+    main.append(make('h2', r.title), list)
+    a.append(side, main)
+    return a
+  }))
+}
+
+// ---- the wave ----
+
+let level = 0, goal = 0, t0 = 0
+function wave(now) {
+  if (!t0) t0 = now
+  // It slows down before the end, because nobody knows how long a download takes.
+  level += (goal - level) * (goal === 1 ? .09 : .025)
+  if (calm.matches) level = goal
+  const w = $('now').clientWidth, h = $('now').clientHeight, x = w * (1 - level), pts = []
+  for (let i = 0; i <= 24; i++) {
+    const y = i / 24 * h, s = Math.min(1, level * 12, (1 - level) * 12)
+    pts.push(`${(x + s * (22 * Math.sin(y / 92 + now / 330) + 9 * Math.sin(y / 37 - now / 210))).toFixed(1)}px ${y.toFixed(1)}px`)
+  }
+  $('next').style.clipPath = level > .998 ? 'none' : level < .002 ? 'inset(0 0 0 100%)' : `polygon(${pts.join(',')},100% 100%,100% 0)`
+  if (Math.abs(goal - level) > .002 || goal && goal < 1) requestAnimationFrame(wave)
+  else t0 = 0
+}
+function pour(to) { const idle = !t0; goal = to; if (idle) requestAnimationFrame(wave) }
+
+// ---- what is happening ----
+
+function update(v) {
+  state = v.update || {}
+  const key = [state.state, state.version, v.guest, v.connected].join()
+  if (key !== known) { known = key; guest = v.guest; load().catch(() => {}) }
+  const busy = state.state === 'loading', offer = state.state === 'offer'
+  $('update').hidden = !offer && !busy
+  $('update').disabled = busy
+  $('update').textContent = state.failed ? 'Pokušaj ponovo' : 'Ažuriraj na ' + state.version
+  $('how').textContent = state.failed ? 'Nije uspelo: ' + state.failed :
+    offer ? (state.folder ? 'Spremna je na ovom računaru.' : `Stiže sa drugog računara${v.guest ? ', ' + v.guest : ''}.`) + ' Program se sam ponovo pokrene.' :
+    busy ? '' : state.state === 'older' ? 'Imaš najnoviju verziju. Drugi računar može odavde da je preuzme.' : 'Imaš najnoviju verziju.'
+  if (busy) number('next', state.version)
+  pour(busy ? .86 : 0)
+}
+
+$('update').onclick = async () => {
+  try {
+    const r = await ask('/update', {})
+    if (!r.ok) say('Ne može: ' + (await r.json()).error)
+  } catch { if (!ended) say('Program ne odgovara.') }
+}
+$('back').onclick = async () => {
+  $('back').disabled = true
+  leaving = true
+  try {
+    const r = await ask('/previous', {})
+    if (!r.ok) { leaving = false; say('Ne može: ' + (await r.json()).error) }
+  } catch { /* the program may already be on its way out */ }
+  $('back').disabled = ended
+}
+$('auto').onchange = async e => {
+  const on = e.target.checked
+  let ok = false
+  try { ok = (await ask('/save', { auto_update: on })).ok } catch { }
+  if (!ok) { e.target.checked = !on; if (!ended) say('Nije promenjeno, program ne odgovara.') }
+}
+$('settings').onclick = () => { leaving = true; location.replace('/#' + token) }
+
+let sayTimer = 0
+function say(text, stay) {
+  $('say').textContent = text
+  $('say').classList.add('on')
+  clearTimeout(sayTimer)
+  if (!stay) sayTimer = setTimeout(() => $('say').classList.remove('on'), 5000)
+}
+
+function end() {
+  if (ended) return
+  ended = true
+  document.querySelectorAll('input, button').forEach(x => x.disabled = true)
+  if (state.state === 'loading' || leaving) {
+    $('pour').textContent = 'Pokrećem je…'
+    if (state.state === 'loading') pour(1)
+    say('Program se ponovo pokreće. Prozor će se sam otvoriti.', true)
+    setTimeout(() => close(), 1700)
+  } else {
+    say('Program više ne radi ili je otvoren novi prozor. Ovaj se zatvara.', true)
+    setTimeout(() => close(), 4000)
+  }
+}
+
+async function listen() {
+  try {
+    const r = (await ask('/alive')).body.pipeThrough(new TextDecoderStream()).getReader()
+    for (let rest = ''; ;) {
+      const { value, done } = await r.read()
+      if (done) break
+      const lines = (rest + value).split('\n')
+      rest = lines.pop()
+      if (lines.length) update(JSON.parse(lines[lines.length - 1]))
+    }
+  } catch { }
+  end()
+}
+
+addEventListener('resize', () => { for (const s of ['have', 'next']) { const t = $(s).querySelector('.number').textContent; if (t) number(s, t) } })
+
+async function start() {
+  try {
+    const c = (await (await ask('/state')).json()).config
+    paint('me', c.my_ghost_color.toLowerCase())
+    paint('guest', c.cursor_color.toLowerCase())
+  } catch { return end() }
+  listen()
+}
+start()
+</script>
+</html>

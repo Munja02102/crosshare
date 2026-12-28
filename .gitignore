@@ -6,6 +6,10 @@ config.json.tmp
 *.exe
 *.exe.old
 *.exe.new
+*.exe.old.json
+
+# Gotova verzija koju program sam ponudi (tools/release.ps1)
+/nova/
 
 # Radna kopija dev grane (git worktree)
 /dev/

@@ -44,7 +44,7 @@ func testSettings(t *testing.T) (s *settings, open func() settingsWindow, applie
 	c := defaultConfig()
 	c.Key = "settings-test-key-123"
 	applied, restarts = make(chan config, 5), make(chan bool, 5)
-	s = &settings{auto: &fakeAutostart{}, pause: func(bool) {}, update: func() error { return nil }, version: "probna", path: filepath.Join(t.TempDir(), "config.json"), cfg: c,
+	s = &settings{auto: &fakeAutostart{}, pause: func(bool) {}, update: &fakeUpdates{}, path: filepath.Join(t.TempDir(), "config.json"), cfg: c,
 		live: func() live { return live{Connected: true} }, apply: func(c config) { applied <- c }, restart: func() { restarts <- true }}
 	if err := c.write(s.path); err != nil {
 		t.Fatal(err)
@@ -57,7 +57,7 @@ func testSettings(t *testing.T) (s *settings, open func() settingsWindow, applie
 			w = settingsWindow{t, base, token}
 			return nil
 		}
-		if err := s.open(); err != nil {
+		if err := s.open("/"); err != nil {
 			t.Fatal(err)
 		}
 		return w
@@ -235,21 +235,25 @@ func hold(name string) {
 
 // TestSettingsPreview serves the settings window with made-up values, to look at
 // it without running the program. CROSSHARE_UI_PREVIEW=1 prints the address,
-// CROSSHARE_UI_PREVIEW=window opens the real window, alone shows it without a connection. It ends when the window is closed.
+// CROSSHARE_UI_PREVIEW=window opens the real window, alone shows it without a connection,
+// versions shows the list of versions. It ends when the window is closed.
 func TestSettingsPreview(t *testing.T) {
 	how := os.Getenv("CROSSHARE_UI_PREVIEW")
 	if how == "" {
 		t.Skip("set CROSSHARE_UI_PREVIEW=1 to run")
 	}
 	s, _, applied, restarts := testSettings(t)
+	page := "/"
+	if how == "versions" {
+		page = "/verzije"
+	}
 	start := time.Now()
 	var paused, loading atomic.Bool
 	s.pause = paused.Store
-	s.update = func() error {
+	s.update = &fakeUpdates{shown: previewVersions(), accepted: func() {
 		loading.Store(true)
-		time.AfterFunc(3*time.Second, func() { restarts <- true })
-		return nil
-	}
+		time.AfterFunc(5*time.Second, func() { restarts <- true })
+	}}
 	s.live = func() live {
 		// Two people who walk around, cross over, and send a file now and then.
 		at := time.Since(start).Seconds()
@@ -263,8 +267,8 @@ func TestSettingsPreview(t *testing.T) {
 		if v.Paused = paused.Load(); v.Paused {
 			v.Away, v.Present = false, false
 		}
-		if v.Connected && at > 12 {
-			v.Update = updateState{State: "offer", Version: "28.12.2026. 11:05"}
+		if v.Connected && at > 4 {
+			v.Update = updateState{State: "offer", Version: "1.6"}
 			if loading.Load() {
 				v.Update.State = "loading"
 			}
@@ -276,14 +280,14 @@ func TestSettingsPreview(t *testing.T) {
 	}
 	var addr string
 	s.launch = func(url string) error {
-		addr = strings.TrimPrefix(url[:strings.Index(url, "/#")], "http://")
+		addr = strings.TrimPrefix(url[:strings.Index(url[7:], "/")+7], "http://")
 		if how == "window" {
 			return openPage(url)
 		}
 		fmt.Println("PREVIEW", url)
 		return nil
 	}
-	if err := s.open(); err != nil {
+	if err := s.open(page); err != nil {
 		t.Fatal(err)
 	}
 	for {

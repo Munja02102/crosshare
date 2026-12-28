@@ -1,0 +1,62 @@
+[
+  {
+    "version": "1.5",
+    "date": "28.12.2026.",
+    "title": "Verzije na jednom mestu",
+    "items": [
+      {"kind": "novo", "text": "Prozor Verzije pokazuje šta je novo u svakoj verziji i ažurira program jednim klikom."},
+      {"kind": "novo", "text": "Nova verzija može i sama da se preuzme kad niko ne koristi računar."},
+      {"kind": "novo", "text": "Ako ti se nova verzija ne sviđa, vrati prethodnu jednim klikom."}
+    ]
+  },
+  {
+    "version": "1.4",
+    "date": "28.12.2026.",
+    "title": "Računari se sami nađu",
+    "items": [
+      {"kind": "novo", "text": "Računari se sami nalaze u mreži, pa ne moraš da upisuješ IP adresu."},
+      {"kind": "novo", "text": "Noviju verziju programa drugi računar povuče preko vaše veze."},
+      {"kind": "novo", "text": "Pauza: miševi ne prelaze, a kopiranje i dalje radi."},
+      {"kind": "bolje", "text": "Ako ruter promeni adresu, program zapamti novu."}
+    ]
+  },
+  {
+    "version": "1.3",
+    "date": "28.12.2026.",
+    "title": "Pokretanje sa Windowsom",
+    "items": [
+      {"kind": "novo", "text": "Program može sam da se pokrene kad se upali računar, i to kao administrator bez pitanja."}
+    ]
+  },
+  {
+    "version": "1.2",
+    "date": "28.12.2026.",
+    "title": "Fajlovi preko ivice",
+    "items": [
+      {"kind": "novo", "text": "Uhvati fajl, gurni ga mišem preko ivice i pusti ga na drugom računaru."},
+      {"kind": "novo", "text": "Veliki fajlovi idu pravo na odredište dok se kopiraju."},
+      {"kind": "novo", "text": "Ime gosta pored njegovog miša."},
+      {"kind": "novo", "text": "Miš može da ne prelazi dok je igra ili video preko celog ekrana."},
+      {"kind": "bolje", "text": "Prozor je potpuno redizajniran: dva monitora u bojama vaših miševa."}
+    ]
+  },
+  {
+    "version": "1.1",
+    "date": "28.12.2026.",
+    "title": "Podešavanja u prozoru",
+    "items": [
+      {"kind": "novo", "text": "Podešavanja se menjaju u prozoru, iz ikone pored sata."},
+      {"kind": "novo", "text": "Biraš koliki je tvoj miš na drugom računaru."},
+      {"kind": "bolje", "text": "Program se od sada zove CrosShare."}
+    ]
+  },
+  {
+    "version": "1.0",
+    "date": "25.12.2026.",
+    "title": "Prva verzija",
+    "items": [
+      {"kind": "novo", "text": "Dva korisnika istovremeno klikću i kucaju na istom računaru."},
+      {"kind": "novo", "text": "Kopiran tekst, slike i fajlovi rade na oba računara."}
+    ]
+  }
+]

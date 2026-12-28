@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"runtime/debug"
 	"strconv"
@@ -20,24 +22,47 @@ import (
 	"time"
 )
 
-// Keeping both computers on the same version. When they connect, each says when
-// its program was made. The one with the older program asks its person, and
-// after a yes it gets the newer program from the other computer.
+// Moving to a newer version. A newer program can come from two places:
 //
-// The program is trusted because the connection is: whoever has the key can
-// control this computer anyway.
+//   - the other computer. When they connect, each says when its program was
+//     made, and the older one can get the newer program over the connection.
+//   - the folder "nova" next to the program, where a finished version is left
+//     by tools/release.ps1.
+//
+// Nothing happens before the person says yes, unless they have allowed updates
+// at idle times. The other computer is trusted because the connection is:
+// whoever has the key can control this computer anyway. The folder is as safe
+// as the program itself, which lies right next to it.
 
 // build is set with -ldflags "-X main.build=…" only to try updates out.
 // Otherwise the time of the git commit counts.
 var build string
 
-// program describes a copy of the program. The format must stay readable for
-// every later version.
+//go:embed changelog.json
+var changelog []byte
+
+// release is one version in the list of changes, newest first.
+type release struct {
+	Version string   `json:"version"`
+	Date    string   `json:"date"`
+	Title   string   `json:"title"`
+	Items   []change `json:"items"`
+}
+
+type change struct {
+	Kind string `json:"kind"` // novo, bolje or popravljeno
+	Text string `json:"text"`
+}
+
+// program describes a copy of the program. Every later version must be able to
+// read it, so fields may be added but never changed.
 type program struct {
-	Build int64 // Unix time; 0 for a program made from unsaved changes
-	Size  int64
-	Sum   string // SHA-256
-	Arch  string
+	Build   int64  // Unix time; 0 for a program made from unsaved changes
+	Size    int64  // in bytes
+	Sum     string // SHA-256
+	Arch    string
+	Version string    `json:",omitempty"` // for people; Build decides what is newer
+	Notes   []release `json:",omitempty"`
 }
 
 func buildTime() int64 {
@@ -66,11 +91,20 @@ func buildTime() int64 {
 	return at.Unix()
 }
 
-func (p program) version() string {
+// made says when the program was made.
+func (p program) made() string {
 	if p.Build == 0 {
 		return "probna"
 	}
 	return time.Unix(p.Build, 0).Format("2.1.2006. 15:04")
+}
+
+// name is the version for people. Programs before 1.5 do not tell theirs.
+func (p program) name() string {
+	if p.Version != "" {
+		return p.Version
+	}
+	return p.made()
 }
 
 func describeProgram(image []byte) program {
@@ -78,28 +112,53 @@ func describeProgram(image []byte) program {
 	return program{Size: int64(len(image)), Sum: hex.EncodeToString(sum[:]), Arch: runtime.GOARCH}
 }
 
-const updateLimit = 2 * time.Minute
+// thisProgram describes the running program.
+func thisProgram(exe string) (program, error) {
+	image, err := os.ReadFile(exe)
+	if err != nil {
+		return program{}, err
+	}
+	p := describeProgram(image)
+	p.Build = buildTime()
+	if err := json.Unmarshal(changelog, &p.Notes); err != nil || len(p.Notes) == 0 {
+		return p, fmt.Errorf("spisak verzija nije ispravan: %w", err)
+	}
+	p.Version = p.Notes[0].Version
+	return p, nil
+}
+
+const (
+	updateLimit  = 2 * time.Minute
+	folderName   = "nova"
+	folderNotes  = "verzija.json" // written last, so its presence means that all is there
+	newProgram   = "crosshare.exe"
+	previousNote = ".old.json"
+)
 
 type updater struct {
 	exe     string
 	send    func(...frame) error
 	check   func(path string, want program) error // tries a new program out
-	offered func(version string)                  // the other computer has a newer program; empty when it has gone
+	offered func(version string)                  // there is a newer program; empty when there is none any more
 	restart func()                                // starts the new program
 
 	mu     sync.Mutex
 	mine   program
-	theirs program
-	asked  time.Time // when their program was asked for
+	theirs program   // the other computer's
+	here   program   // the one in the folder
+	read   time.Time // when the folder's note was written
+	asked  time.Time // when an update began
 	failed string
+	told   int64 // the newest program the person has been told about
 }
 
 func newUpdater(exe string, send func(...frame) error) *updater {
 	u := &updater{exe: exe, send: send, check: tryProgram, offered: func(string) {}, restart: func() {}}
-	if image, err := os.ReadFile(exe); err == nil {
-		u.mine = describeProgram(image)
-		u.mine.Build = buildTime()
+	var err error
+	if u.mine, err = thisProgram(exe); err != nil {
+		log.Print(err)
 	}
+	u.look()
 	return u
 }
 
@@ -107,14 +166,73 @@ func newUpdater(exe string, send func(...frame) error) *updater {
 func (u *updater) ready(offered func(version string), restart func()) {
 	u.mu.Lock()
 	u.offered, u.restart = offered, restart
-	version := ""
-	if u.newer() {
-		version = u.theirs.version()
+	u.told = 0
+	u.mu.Unlock()
+	u.tell()
+}
+
+// tell lets the person know once about every newer program.
+func (u *updater) tell() {
+	u.mu.Lock()
+	p, _ := u.best()
+	if p.Build == u.told {
+		u.mu.Unlock()
+		return
+	}
+	u.told = p.Build
+	offered := u.offered
+	u.mu.Unlock()
+	if p.Build == 0 {
+		offered("")
+		return
+	}
+	log.Printf("ima nova verzija programa: %s", p.name())
+	offered(p.name())
+}
+
+// best returns the newest program that could replace this one, and whether it
+// lies in the folder. The caller holds mu.
+func (u *updater) best() (p program, folder bool) {
+	if u.mine.Build == 0 { // somebody is working on the program itself
+		return program{}, false
+	}
+	p = program{Build: u.mine.Build}
+	if u.theirs.Build > p.Build && u.theirs.Arch == u.mine.Arch {
+		p = u.theirs
+	}
+	if u.here.Build >= p.Build && u.here.Build > u.mine.Build && u.here.Arch == u.mine.Arch {
+		return u.here, true
+	}
+	if p.Build == u.mine.Build {
+		return program{}, false
+	}
+	return p, false
+}
+
+// look reads what lies in the folder. The program there is not started until
+// the person says yes.
+func (u *updater) look() {
+	note := filepath.Join(filepath.Dir(u.exe), folderName, folderNotes)
+	var p program
+	i, err := os.Stat(note)
+	u.mu.Lock()
+	same := err == nil && i.ModTime().Equal(u.read)
+	u.mu.Unlock()
+	if same {
+		return
+	}
+	if err == nil {
+		b, rerr := os.ReadFile(note)
+		if rerr != nil || json.Unmarshal(b, &p) != nil {
+			p = program{}
+		}
+	}
+	u.mu.Lock()
+	u.here, u.read = p, time.Time{}
+	if err == nil {
+		u.read = i.ModTime()
 	}
 	u.mu.Unlock()
-	if version != "" {
-		offered(version)
-	}
 }
 
 // connected tells the other computer about this program.
@@ -127,46 +245,90 @@ func (u *updater) connected() {
 
 func (u *updater) disconnected() {
 	u.mu.Lock()
-	u.theirs, u.asked = program{}, time.Time{}
-	offered := u.offered
+	if _, folder := u.best(); !folder {
+		u.asked = time.Time{}
+	}
+	u.theirs = program{}
 	u.mu.Unlock()
-	offered("")
+	u.tell()
 }
 
-// newer reports whether the other computer's program should replace this one.
-// The caller holds mu.
-func (u *updater) newer() bool {
-	return u.mine.Build != 0 && u.theirs.Build > u.mine.Build && u.theirs.Arch == u.mine.Arch
-}
-
-// updateState is what the settings window shows.
+// updateState is what the windows show all the time.
 type updateState struct {
 	State   string `json:"state"` // "", offer, loading, older
 	Version string `json:"version"`
+	Folder  bool   `json:"folder"` // it is on this computer already
 	Failed  string `json:"failed"`
 }
 
 func (u *updater) state() updateState {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	s := updateState{Version: u.theirs.version(), Failed: u.failed}
+	p, folder := u.best()
+	s := updateState{Version: p.name(), Folder: folder, Failed: u.failed}
 	switch {
-	case u.newer() && time.Since(u.asked) < updateLimit:
+	case p.Build != 0 && time.Since(u.asked) < updateLimit:
 		s.State = "loading"
-	case u.newer():
+	case p.Build != 0:
 		s.State = "offer"
 	case u.theirs.Build != 0 && u.theirs.Build < u.mine.Build:
-		s.State = "older"
+		s.State, s.Version = "older", u.theirs.name()
 	}
 	return s
 }
 
-// accept asks for the newer program.
+// versions is what the window with the versions shows.
+type versions struct {
+	Mine     string        `json:"mine"`
+	Made     string        `json:"made"`
+	Theirs   string        `json:"theirs"` // empty if unknown
+	Previous string        `json:"previous"`
+	Auto     bool          `json:"auto"`
+	Releases []shownChange `json:"releases"`
+}
+
+type shownChange struct {
+	release
+	State string `json:"state"` // new, mine or old
+}
+
+func (u *updater) versions() versions {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	v := versions{Mine: u.mine.name(), Made: u.mine.made()}
+	if u.theirs.Build != 0 {
+		v.Theirs = u.theirs.name()
+	}
+	if p, err := u.previous(); err == nil {
+		v.Previous = p.name()
+	}
+	have := map[string]bool{}
+	for _, r := range u.mine.Notes {
+		have[r.Version] = true
+	}
+	p, _ := u.best()
+	for _, r := range p.Notes {
+		if !have[r.Version] {
+			v.Releases = append(v.Releases, shownChange{r, "new"})
+		}
+	}
+	for i, r := range u.mine.Notes {
+		state := "old"
+		if i == 0 {
+			state = "mine"
+		}
+		v.Releases = append(v.Releases, shownChange{r, state})
+	}
+	return v
+}
+
+// accept begins the move to the newest program.
 func (u *updater) accept() error {
 	u.mu.Lock()
-	if !u.newer() {
+	p, folder := u.best()
+	if p.Build == 0 {
 		u.mu.Unlock()
-		return errors.New("drugi računar nema noviju verziju")
+		return errors.New("nema novije verzije")
 	}
 	if time.Since(u.asked) < updateLimit {
 		u.mu.Unlock()
@@ -174,7 +336,18 @@ func (u *updater) accept() error {
 	}
 	u.asked, u.failed = time.Now(), ""
 	u.mu.Unlock()
-	log.Print("preuzimam noviju verziju programa")
+	log.Printf("preuzimam verziju %s", p.name())
+	if folder {
+		go func() {
+			image, err := os.ReadFile(filepath.Join(filepath.Dir(u.exe), folderName, newProgram))
+			if err != nil {
+				u.fail(err)
+				return
+			}
+			u.take(image, p)
+		}()
+		return nil
+	}
 	if err := u.send(frame{typ: msgProgramAsk}); err != nil {
 		u.fail(err)
 		return err
@@ -198,17 +371,14 @@ func (u *updater) frame(f frame) {
 		}
 		u.mu.Lock()
 		u.theirs, u.failed = p, ""
-		offer, offered := u.newer(), u.offered
 		u.mu.Unlock()
-		if offer {
-			log.Printf("drugi računar ima noviju verziju programa (%s)", p.version())
-			offered(p.version())
-		}
+		u.tell()
 	case msgProgramAsk:
 		go u.give()
 	case msgProgram:
 		u.mu.Lock()
-		want, wanted := u.theirs, u.newer() && !u.asked.IsZero()
+		want, folder := u.best()
+		wanted := want.Build != 0 && !folder && !u.asked.IsZero()
 		u.mu.Unlock()
 		if wanted {
 			go u.take(f.body, want)
@@ -232,18 +402,18 @@ func (u *updater) give() {
 	}
 }
 
-// take puts the received program in place of this one.
+// take puts a new program in place of this one.
 func (u *updater) take(image []byte, want program) {
 	got := describeProgram(image)
 	if got.Size != want.Size || got.Sum != want.Sum || !bytes.HasPrefix(image, []byte("MZ")) {
-		u.fail(errors.New("program nije stigao ceo"))
+		u.fail(errors.New("nova verzija nije stigla cela"))
 		return
 	}
 	if err := u.install(image, want); err != nil {
 		u.fail(err)
 		return
 	}
-	log.Printf("program je ažuriran na verziju %s, ponovo ga pokrećem", want.version())
+	log.Printf("program je ažuriran na verziju %s, ponovo ga pokrećem", want.name())
 	u.mu.Lock()
 	restart := u.restart
 	u.mu.Unlock()
@@ -251,6 +421,7 @@ func (u *updater) take(image []byte, want program) {
 }
 
 // Windows does not let a running program be overwritten, but it can be renamed.
+// The old one stays next to the new one, so that the person can go back.
 func (u *updater) install(image []byte, want program) error {
 	fresh, old := u.exe+".new", u.exe+".old"
 	defer os.Remove(fresh)
@@ -269,23 +440,59 @@ func (u *updater) install(image []byte, want program) error {
 	if err := os.Rename(fresh, u.exe); err != nil {
 		return errors.Join(err, os.Rename(old, u.exe))
 	}
+	u.mu.Lock()
+	note, _ := json.Marshal(u.mine)
+	u.mu.Unlock()
+	return os.WriteFile(u.exe+previousNote, note, 0o600)
+}
+
+// previous describes the program that was replaced last. There is a note about
+// it only if it can update itself again, so that nobody gets stuck with it.
+func (u *updater) previous() (p program, err error) {
+	b, err := os.ReadFile(u.exe + previousNote)
+	if err != nil {
+		return p, err
+	}
+	if err = json.Unmarshal(b, &p); err != nil {
+		return p, err
+	}
+	if i, err := os.Stat(u.exe + ".old"); err != nil || i.Size() != p.Size {
+		return p, errors.New("prethodna verzija više nije sačuvana")
+	}
+	return p, nil
+}
+
+// goBack returns to the previous program. The present one becomes the previous.
+func (u *updater) goBack() error {
+	u.mu.Lock()
+	p, err := u.previous()
+	u.mu.Unlock()
+	if err != nil {
+		return errors.New("prethodna verzija nije sačuvana")
+	}
+	image, err := os.ReadFile(u.exe + ".old")
+	if err != nil {
+		return err
+	}
+	if got := describeProgram(image); got.Sum != p.Sum {
+		return errors.New("prethodna verzija je oštećena")
+	}
+	if err := u.install(image, p); err != nil {
+		return err
+	}
+	log.Printf("vraćena je verzija %s, ponovo je pokrećem", p.name())
+	u.mu.Lock()
+	restart := u.restart
+	u.mu.Unlock()
+	restart()
 	return nil
 }
 
-// undoUpdate brings the previous program back.
+// undoUpdate brings the previous program back when the new one cannot start.
 func undoUpdate(exe string) error {
 	os.Remove(exe)
+	os.Remove(exe + previousNote)
 	return os.Rename(exe+".old", exe)
-}
-
-// forgetOldProgram deletes the previous program once it has ended.
-func forgetOldProgram(exe string) {
-	for range 20 {
-		if err := os.Remove(exe + ".old"); err == nil || errors.Is(err, os.ErrNotExist) {
-			return
-		}
-		time.Sleep(time.Second)
-	}
 }
 
 // tryProgram makes sure that a new program runs on this computer at all, and
@@ -303,4 +510,24 @@ func tryProgram(path string, want program) error {
 		return fmt.Errorf("stigla je pogrešna verzija (%.40q)", got)
 	}
 	return nil
+}
+
+// describeTo writes the note that goes with this program into the folder.
+func describeTo(path string) error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	p, err := thisProgram(exe)
+	if err != nil {
+		return err
+	}
+	if p.Build == 0 {
+		return errors.New("program je napravljen od nesačuvanih izmena, prvo komituj")
+	}
+	b, err := json.MarshalIndent(p, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, b, 0o644)
 }

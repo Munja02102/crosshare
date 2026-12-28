@@ -26,6 +26,9 @@ import (
 //go:embed settings.html
 var settingsPage []byte
 
+//go:embed versions.html
+var versionsPage []byte
+
 type settings struct {
 	path    string
 	live    func() live
@@ -33,9 +36,12 @@ type settings struct {
 	restart func()       // starts the program again, for everything else
 	launch  func(url string) error
 	pause   func(on bool)
-	update  func() error // takes over the other computer's newer program
-	version string
-	auto    interface { // starting with Windows
+	update  interface { // newer and older versions of the program
+		accept() error
+		goBack() error
+		versions() versions
+	}
+	auto interface { // starting with Windows
 		enabled() bool
 		set(on bool) error
 	}
@@ -65,8 +71,9 @@ type live struct {
 
 const settingsIdle = time.Minute // the page is gone when nothing has listened for this long
 
-// open shows the settings window. An older one stops working and closes.
-func (s *settings) open() error {
+// open shows a page of the window: "/" or "/verzije". An older window stops
+// working and closes.
+func (s *settings) open(page string) error {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return err
@@ -96,7 +103,7 @@ func (s *settings) open() error {
 		}
 	}()
 	// The part after # stays in the browser and is never sent as an address.
-	return s.launch("http://" + host + "/#" + token)
+	return s.launch("http://" + host + page + "#" + token)
 }
 
 func (s *settings) close() {
@@ -168,6 +175,8 @@ func (p *settingsServer) handler() http.Handler {
 	private.HandleFunc("POST /autostart", p.autostarted)
 	private.HandleFunc("POST /pause", p.pausing)
 	private.HandleFunc("POST /update", p.updating)
+	private.HandleFunc("POST /previous", p.goingBack)
+	private.HandleFunc("GET /versions", p.listed)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Cache-Control", "no-store")
@@ -176,10 +185,10 @@ func (p *settingsServer) handler() http.Handler {
 			http.Error(w, "", http.StatusForbidden)
 			return
 		}
-		if r.Method == http.MethodGet && r.URL.Path == "/" {
+		if page := map[string][]byte{"/": settingsPage, "/verzije": versionsPage}[r.URL.Path]; r.Method == http.MethodGet && page != nil {
 			h.Set("Content-Type", "text/html; charset=utf-8")
 			h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
-			w.Write(settingsPage)
+			w.Write(page)
 			return
 		}
 		if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Token")), []byte(p.token)) != 1 {
@@ -207,7 +216,7 @@ func (p *settingsServer) state(w http.ResponseWriter, _ *http.Request) {
 	p.mu.Lock()
 	running := p.cfg
 	p.mu.Unlock()
-	reply(w, http.StatusOK, map[string]any{"config": c, "running": running, "ips": localIPs(), "computer": config{}.name(), "autostart": p.auto.enabled(), "version": p.version})
+	reply(w, http.StatusOK, map[string]any{"config": c, "running": running, "ips": localIPs(), "computer": config{}.name(), "autostart": p.auto.enabled(), "version": p.update.versions().Mine})
 }
 
 func (p *settingsServer) pausing(w http.ResponseWriter, r *http.Request) {
@@ -221,7 +230,32 @@ func (p *settingsServer) pausing(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *settingsServer) updating(w http.ResponseWriter, _ *http.Request) {
-	if err := p.update(); err != nil {
+	if err := p.update.accept(); err != nil {
+		reply(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	reply(w, http.StatusOK, map[string]any{})
+}
+
+func (p *settingsServer) listed(w http.ResponseWriter, _ *http.Request) {
+	v := p.update.versions()
+	p.mu.Lock()
+	v.Auto = p.cfg.AutoUpdate
+	p.mu.Unlock()
+	reply(w, http.StatusOK, v)
+}
+
+// goingBack also stops automatic updates, which would undo it at once.
+func (p *settingsServer) goingBack(w http.ResponseWriter, _ *http.Request) {
+	p.mu.Lock()
+	c := p.cfg
+	p.mu.Unlock()
+	c.AutoUpdate = false
+	_, err := p.save(c)
+	if err == nil {
+		err = p.update.goBack()
+	}
+	if err != nil {
 		reply(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}

@@ -42,7 +42,7 @@ New-NetFirewallRule -DisplayName "CrosShare port" -Direction Inbound -Action All
 
 ## Korišćenje
 
-- Program radi u pozadini, sa ikonom pored sata (možda je pod strelicom `^`). Klik otvara konzolu sa porukama, a desni klik ima **Podešavanja**, **Pauza** i **Zaustavi**.
+- Program radi u pozadini, sa ikonom pored sata (možda je pod strelicom `^`). Klik otvara konzolu sa porukama, a desni klik ima **Podešavanja**, **Verzije**, **Pauza** i **Zaustavi**.
 - **Pauza** zaustavlja prelazak miševa u oba smera i vraća svakoga na svoj računar. Kopiranje i dalje radi. Traje dok je ne isključiš ili dok se program ne ugasi.
 - U konzoli **Ctrl+C** zaustavlja program. Zatvaranje konzole na X ga ne zaustavlja.
 - Gurni miš preko ivice da pređeš, i nazad da se vratiš. Računa se samo pomeraj kad je miš već na ivici (`edge_push_px`).
@@ -53,10 +53,16 @@ New-NetFirewallRule -DisplayName "CrosShare port" -Direction Inbound -Action All
 
 ## Nova verzija
 
-Dovoljno je da novi `crosshare.exe` staviš na jedan računar. Kad se povežu, drugi računar javi da postoji novija verzija. Tamo klikni na poruku ili u meniju ikone izaberi **Ažuriraj program**. Program preuzme novu verziju preko postojeće veze, proveri da li radi, zameni se i ponovo pokrene.
+Desni klik na ikonu pored sata, pa **Verzije**. Prozor pokazuje koju verziju imaš i šta je novo u svakoj. Kad postoji novija, program to javi porukom, a ti klikneš **Ažuriraj**. Program proveri da li nova verzija radi, zameni se i sam se ponovo pokrene. Ništa ne moraš da kopiraš.
 
-Ovo radi tek kad oba računara jednom dobiju verziju koja to ume, pa prvi put program kopiraj ručno.
+Nova verzija stiže na dva načina, i nijedan ne koristi internet:
 
+- iz foldera `nova` pored programa, gde se ostavlja gotova verzija
+- sa drugog računara, preko vaše veze. Dovoljno je da jedan računar ima noviju.
+
+Ako uključiš **Preuzmi novu verziju kad niko ne radi**, program se ažurira sam, tek kad minut niko ne koristi miš i tastaturu i nijedan fajl se ne prenosi. **Vrati prethodnu verziju** te vraća na onu pre poslednjeg ažuriranja i isključuje automatsko preuzimanje.
+
+Ovo radi tek kad oba računara jednom dobiju verziju 1.5, pa je prvi put kopiraj ručno.
 ## Podešavanja
 
 Desni klik na ikonu pored sata, pa **Podešavanja**. Prozor koristi Edge, koji dolazi uz Windows, i dostupan je samo sa ovog računara dok je otvoren.
@@ -84,6 +90,7 @@ Sve se čuva u `config.json` pored `crosshare.exe`. Možeš da ga menjaš i ruč
 | `stay_in_games` | Ako je `true`, miš ne prelazi dok je igra ili video preko celog ekrana. |
 | `my_ghost_color` | Boja tvog kursora dok drugi korisnik koristi pravi. |
 | `edge_push_px` | Koliko piksela treba gurnuti preko ivice da miš pređe. Podrazumevano 50, a 0 znači odmah. Svaki računar ima svoje podešavanje. |
+| `auto_update` | Ako je `true`, program sam preuzima novu verziju kad niko ne koristi računar. Podrazumevano `false`. |
 | `prefetch_mb` | Do ove veličine se fajlovi šalju odmah, i kopirani i prevučeni. |
 
 ## Ograničenja

@@ -39,6 +39,8 @@ type config struct {
 	StayInGames bool   `json:"stay_in_games"`  // no crossing while a program covers the whole screen
 	Discover    bool   `json:"discover"`       // look for the other computer on the network
 
+	AutoUpdate bool `json:"auto_update"` // take over newer versions when nobody uses the computer
+
 	bind string // address to listen on; empty means all
 }
 
@@ -186,10 +188,11 @@ type node struct {
 	find *finder // nil if the network does not allow it
 	up   *updater
 
-	discover atomic.Bool
-	paused   atomic.Bool
-	odd      atomic.Bool          // the other computer is there, with a different protocol
-	learned  func(address string) // the other computer has a new address
+	discover   atomic.Bool
+	autoUpdate atomic.Bool
+	paused     atomic.Bool
+	odd        atomic.Bool          // the other computer is there, with a different protocol
+	learned    func(address string) // the other computer has a new address
 
 	prefetch atomic.Int64 // MB
 	lookMu   sync.Mutex
@@ -248,6 +251,7 @@ func startNode(cfg config, acceptTest bool, learned func(address string)) (*node
 	n.mine = cfg
 	n.learned = learned
 	n.discover.Store(cfg.Discover)
+	n.autoUpdate.Store(cfg.AutoUpdate)
 	exe, _ := os.Executable()
 	n.up = newUpdater(exe, n.link.program)
 	n.over.change(func(k *look) { k.names = cfg.ShowNames })
@@ -311,6 +315,7 @@ func startNode(cfg config, acceptTest bool, learned func(address string)) (*node
 	ctx, cancel := context.WithCancel(context.Background())
 	n.cancel = cancel
 	go n.link.listen(n.ln)
+	go n.watchUpdates(ctx)
 	n.link.reached = n.reached
 	if cfg.Peer != "" {
 		go n.link.dial(ctx, net.JoinHostPort(cfg.Peer, strconv.Itoa(cfg.Port)))
@@ -334,6 +339,36 @@ func (n *node) reached(address string) {
 	if err == nil && n.learned != nil {
 		n.learned(host)
 	}
+}
+
+// watchUpdates looks for new versions, and takes them over by itself if that is
+// allowed and would not disturb anybody.
+func (n *node) watchUpdates(ctx context.Context) {
+	t := time.NewTicker(5 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		n.up.look()
+		n.up.tell()
+		if s := n.up.state(); n.autoUpdate.Load() && s.State == "offer" && s.Failed == "" && n.idle() {
+			n.up.accept()
+		}
+	}
+}
+
+// idle reports whether a short break in the connection would go unnoticed.
+func (n *node) idle() bool {
+	if len(n.files.active()) > 0 {
+		return false
+	}
+	a := n.arb
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return !a.away && !a.present && time.Since(a.p[local].lastMove) > time.Minute && time.Since(a.p[local].lastKey) > time.Minute
 }
 
 // setPaused stops people from crossing, or allows it again.
@@ -366,6 +401,7 @@ func (n *node) apply(c config) {
 	n.arb.mu.Unlock()
 	n.prefetch.Store(c.PrefetchMB)
 	n.discover.Store(c.Discover)
+	n.autoUpdate.Store(c.AutoUpdate)
 	rc, _ := parseColor(c.CursorColor)
 	lc, _ := parseColor(c.MyColor)
 	n.over.change(func(k *look) { k.remote, k.local = rc, lc })
