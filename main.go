@@ -64,7 +64,11 @@ func main() {
 	}
 	color, _ := parseColor(cfg.CursorColor)
 	var again atomic.Bool
-	set := &settings{path: *path, cfg: cfg, launch: openPage, live: n.live}
+	auto, err := newAutostart(*path)
+	if err != nil {
+		fatal(err.Error())
+	}
+	set := &settings{path: *path, cfg: cfg, launch: openPage, live: n.live, auto: auto}
 	t := startTray(color, func() {
 		if err := con.open(); err != nil {
 			log.Printf("konzola nije mogla da se otvori: %v", err)

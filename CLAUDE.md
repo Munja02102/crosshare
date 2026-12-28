@@ -29,6 +29,7 @@ Worktree koristi relativne putanje, pa preimenovanje foldera projekta ne kvari g
 | `main.go` | Ulaz, argumenti `-config`, `-viewer`, `-drag`, `-restarted` i `-settings`, jedna instanca, gašenje i ponovno pokretanje posle izmene veze. |
 | `node.go` | `config.json` i `node`, koji povezuje sve delove. Prijem poruka (`node.frame`) i fajlovi preko `prefetch_mb`. |
 | `settings.go`, `settings.html` | Prozor Podešavanja: lokalni HTTP server (127.0.0.1, token) i stranica u Edge prozoru. |
+| `autostart.go` | Pokretanje sa Windowsom kroz Task Scheduler (zadatak `CrosShare`). |
 | `arbiter.go` | Srce programa: čiji je fokus, čiji je pravi kursor, redovi čekanja i prelazak preko ivice. |
 | `drag.go` | Prevlačenje fajlova: pomoćni proces (`-drag`) sa pravima Explorera, razgovor sa njim i čitanje velikih fajlova u delovima. |
 | `hook.go` | Low-level hook za miš i tastaturu, prosleđuje unos arbiteru. |
@@ -43,6 +44,7 @@ Worktree koristi relativne putanje, pa preimenovanje foldera projekta ne kvari g
 | `docs/plan.md` | Plan za prebacivanje programa na drugi računar. Pročitaj ga pre rada na tome. |
 | `link_test.go` | Testovi mreže, fajlova, podešavanja i ivice. Ne diraju miš. |
 | `settings_test.go` | Testovi podešavanja, veličine kursora i ponovnog pokretanja. Ne diraju miš. |
+| `autostart_test.go` | Pravi zadatak pod drugim imenom, pokreće ga i briše. |
 | `drag_test.go`, `internal/win/ole_test.go` | Testovi prevlačenja bez miša; fajlovi se daju pravom Exploreru. |
 | `desktop_test.go`, `drag_desktop_test.go`, `bench_test.go` | Test na pravom desktopu i merenje kašnjenja. **Pomeraju miš i kucaju.** |
 
@@ -55,7 +57,8 @@ Worktree koristi relativne putanje, pa preimenovanje foldera projekta ne kvari g
 - Novo polje u `config` traži: podrazumevanu vrednost u `defaultConfig`, proveru u `check`, polje u `settings.html`, red u README.md i odluku da li se primenjuje odmah (`node.apply`) ili traži ponovno pokretanje (`settings.save`).
 - Prevlačenje radi pomoćni proces, jer Windows ne pušta fajlove iz Explorera u administratorski program. Glavni proces samo pritiska i pušta dugme. Pre puštanja dugmeta `settle` čeka da prozor ispod miša prihvati fajlove, a `jiggle` pomera miš za piksel, jer Windows bez pomeranja ne nastavlja prevlačenje.
 - Pre otpuštanja dugmeta gosta koji nosi fajlove mora da se pozove `unhand`, inače fajlovi padnu gde se miš zatekne (`arbiter.release` to radi sam).
-- COM objekte u `ole.go` drži mapa `alive`. Sve iz tog fajla radi na jednoj niti koja je pozvala `OleInit`.
+- COM objekte u `ole.go` drži mapa `alive`. Sve iz tog fajla radi na jednoj niti koja je pozvala `OleInit`. Ako se ta nit gasi pre procesa, prvo mora `OleDone`, inače program padne.
+- Da li se program pokreće sa Windowsom zna samo Task Scheduler, a ne `config.json`. Ključ Run ne odgovara, jer ne može da pokrene program kao administrator.
 - Izgled prozora: polovine su boje korisnika, pa tekst uvek koristi `--ink-me` i `--ink-guest`, koje se računaju iz boje.
 - Stranica podešavanja ne učitava ništa sa interneta. Zahtevi bez tokena ili sa drugim `Host` moraju da budu odbijeni.
 - Tekst `"crossshare identity v1"` u `link.go` namerno ima staro ime. Ako se promeni, verzije sa istim ključem odbijaju jedna drugu.

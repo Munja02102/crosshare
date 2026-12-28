@@ -23,6 +23,8 @@ var (
 	ole32 = syscall.NewLazyDLL("ole32.dll")
 
 	pOleInitialize    = ole32.NewProc("OleInitialize")
+	pOleUninitialize  = ole32.NewProc("OleUninitialize")
+	pRevokeDragDrop   = ole32.NewProc("RevokeDragDrop")
 	pRegisterDragDrop = ole32.NewProc("RegisterDragDrop")
 	pDoDragDrop       = ole32.NewProc("DoDragDrop")
 	pReleaseStgMedium = ole32.NewProc("ReleaseStgMedium")
@@ -69,6 +71,10 @@ func OleInit() bool {
 	r, _, _ := pOleInitialize.Call(0)
 	return int32(r) >= 0
 }
+
+// OleDone must run before a thread that has called OleInit ends, or Windows
+// calls the objects made here when Go has already left the thread.
+func OleDone() { pOleUninitialize.Call() }
 
 // ---- objects ----
 
@@ -196,6 +202,12 @@ func (t *DropTarget) Register(h HWND) bool {
 	p := initObject(&t.object, t, dropTargetTable(), iidDropTarget)
 	r, _, _ := pRegisterDragDrop.Call(uintptr(h), p)
 	return r == 0
+}
+
+// Revoke undoes Register.
+func (t *DropTarget) Revoke(h HWND) {
+	pRevokeDragDrop.Call(uintptr(h))
+	releaseObject(uintptr(unsafe.Pointer(&t.object)))
 }
 
 func draggedFiles(data uintptr) []string {

@@ -43,7 +43,7 @@ func testSettings(t *testing.T) (s *settings, open func() settingsWindow, applie
 	c := defaultConfig()
 	c.Key = "settings-test-key-123"
 	applied, restarts = make(chan config, 5), make(chan bool, 5)
-	s = &settings{path: filepath.Join(t.TempDir(), "config.json"), cfg: c,
+	s = &settings{auto: &fakeAutostart{}, path: filepath.Join(t.TempDir(), "config.json"), cfg: c,
 		live: func() live { return live{Connected: true} }, apply: func(c config) { applied <- c }, restart: func() { restarts <- true }}
 	if err := c.write(s.path); err != nil {
 		t.Fatal(err)

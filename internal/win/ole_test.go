@@ -18,6 +18,7 @@ func onOleThread(t *testing.T) {
 	if !OleInit() {
 		t.Fatal("OLE did not start")
 	}
+	t.Cleanup(OleDone)
 }
 
 func waitCopied(d *DragData, path string, want []byte) bool {
@@ -78,6 +79,7 @@ func TestTargetGetsPaths(t *testing.T) {
 	if !target.Register(h) {
 		t.Fatal("not registered")
 	}
+	defer target.Revoke(h)
 	if !target.Offer(&DragData{Files: want}) || !slices.Equal(got, want) {
 		t.Fatalf("got %q", got)
 	}

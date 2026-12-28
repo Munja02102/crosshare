@@ -32,6 +32,10 @@ type settings struct {
 	apply   func(config) // takes over what can change while running
 	restart func()       // starts the program again, for everything else
 	launch  func(url string) error
+	auto    interface { // starting with Windows
+		enabled() bool
+		set(on bool) error
+	}
 
 	mu  sync.Mutex
 	cfg config // what the program runs with now
@@ -129,6 +133,7 @@ func (p *settingsServer) handler() http.Handler {
 	private.HandleFunc("GET /state", p.state)
 	private.HandleFunc("GET /alive", p.alive)
 	private.HandleFunc("POST /save", p.saved)
+	private.HandleFunc("POST /autostart", p.autostarted)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Cache-Control", "no-store")
@@ -168,7 +173,20 @@ func (p *settingsServer) state(w http.ResponseWriter, _ *http.Request) {
 	p.mu.Lock()
 	running := p.cfg
 	p.mu.Unlock()
-	reply(w, http.StatusOK, map[string]any{"config": c, "running": running, "ips": localIPs(), "computer": config{}.name()})
+	reply(w, http.StatusOK, map[string]any{"config": c, "running": running, "ips": localIPs(), "computer": config{}.name(), "autostart": p.auto.enabled()})
+}
+
+func (p *settingsServer) autostarted(w http.ResponseWriter, r *http.Request) {
+	var want struct{ On *bool }
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&want); err != nil || want.On == nil {
+		reply(w, http.StatusBadRequest, map[string]any{"error": "nije jasno da li da se uključi"})
+		return
+	}
+	if err := p.auto.set(*want.On); err != nil {
+		reply(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	reply(w, http.StatusOK, map[string]any{"autostart": p.auto.enabled()})
 }
 
 func (p *settingsServer) saved(w http.ResponseWriter, r *http.Request) {

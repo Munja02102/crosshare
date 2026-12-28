@@ -57,6 +57,7 @@ Svaka polovina prozora je jedan monitor, u boji miša svog korisnika. Veliki mi�
 
 - Klikni na svoje ime da ga promeniš.
 - Povuci krug na ivici da podesiš koliko jako treba gurnuti miš da pređe.
+- **Pokreni CrosShare kad se upali računar** pokreće program kao administrator čim se prijaviš u Windows, bez pitanja. Uključi ga na svakom računaru posebno. Važi za `crosshare.exe` iz kog je uključeno, pa ako premestiš folder, uključi ga ponovo.
 - Izmene se čuvaju same i važe odmah. Samo adresa, port i ključ čekaju dugme **Poveži ponovo**. Posle njih, i posle zamene strana, program se sam ponovo pokrene i otvori prozor.
 
 Sve se čuva u `config.json` pored `crosshare.exe`. Možeš da ga menjaš i ručno, ali tada sam ponovo pokreni program.

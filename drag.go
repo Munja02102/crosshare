@@ -113,9 +113,13 @@ func (d *dragger) run() error {
 	cmd.Env = append(os.Environ(), "CROSSHARE_DRAG=1")                // the same for the tests' own program
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000} // no console
 	if win.Elevated() {
-		if shell, ok := win.ShellProcess(); ok {
-			defer syscall.CloseHandle(shell)
-			cmd.SysProcAttr.ParentProcess = shell
+		// When the program starts together with Windows, it may be ahead of Explorer.
+		for end := time.Now().Add(time.Minute); time.Now().Before(end); time.Sleep(250 * time.Millisecond) {
+			if shell, ok := win.ShellProcess(); ok {
+				defer syscall.CloseHandle(shell)
+				cmd.SysProcAttr.ParentProcess = shell
+				break
+			}
 		}
 	}
 	in, err := cmd.StdinPipe()

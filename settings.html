@@ -165,6 +165,7 @@ footer .box { height: 34px; padding-top: 2px; text-align: center; }
         <p class="hint">Tvoj miš je u njoj dok gost koristi pravi.</p>
       </div>
       <label class="switch"><input type="checkbox" id="stay_in_games">Ne prelazi dok je igra ili video preko celog ekrana</label>
+      <label class="switch"><input type="checkbox" id="autostart">Pokreni CrosShare kad se upali računar</label>
     </div>
   </section>
 
@@ -433,6 +434,17 @@ document.querySelectorAll('[data-for]').forEach(e => e.addEventListener('input',
   to.dispatchEvent(new Event('input'))
 }))
 
+// This one is kept by Windows, not in the config.
+$('autostart').onchange = async e => {
+  const on = e.target.checked
+  let a
+  e.target.disabled = true
+  try { a = await (await ask('/autostart', { on })).json() } catch { a = { error: 'program ne odgovara' } }
+  if (ended) return
+  e.target.disabled = false
+  if (a.error) { e.target.checked = !on; say('Nije promenjeno: ' + a.error) } else e.target.checked = a.autostart
+}
+
 const changed = () => heavy.some(id => value($(id)) !== saved[id])
 $('link').addEventListener('input', () => $('link-bar').classList.toggle('on', changed()))
 $('undo').onclick = () => { heavy.forEach(id => $(id).value = saved[id]); $('link-bar').classList.remove('on') }
@@ -547,6 +559,7 @@ async function start() {
     const a = await (await ask('/state')).json()
     saved = a.config
     $('name').placeholder = a.computer
+    $('autostart').checked = a.autostart
     $('ips').textContent = a.ips?.join(', ') || 'bez mreže'
   } catch { return end('Otvori Podešavanja ponovo iz ikone pored sata.') }
   for (const id of light) show(id)
