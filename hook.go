@@ -7,7 +7,7 @@ import (
 	"syscall"
 	"time"
 
-	"crossshare/internal/win"
+	"crosshare/internal/win"
 )
 
 // startHooks sees all mouse and keyboard input before Windows acts on it.

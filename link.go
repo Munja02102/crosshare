@@ -55,6 +55,8 @@ const (
 )
 
 func tlsConfig(secret string) (*tls.Config, error) {
+	// The label keeps the program's old spelling. Changing it changes the identity
+	// made from the key, and the two computers would refuse each other.
 	seed, err := hkdf.Key(sha256.New, []byte(secret), nil, "crossshare identity v1", ed25519.SeedSize)
 	if err != nil {
 		return nil, err
@@ -335,7 +337,7 @@ func readHello(w *wire) (kind byte, id [16]byte, who identity, err error) {
 		return 0, id, who, errors.New("nepoznat protokol")
 	}
 	if f.body[0] != protocolVersion || len(f.body) != 35 {
-		return 0, id, who, errors.New("verzije programa nisu iste, kopiraj isti crossshare.exe na oba računara")
+		return 0, id, who, errors.New("verzije programa nisu iste, kopiraj isti crosshare.exe na oba računara")
 	}
 	copy(id[:], f.body[2:])
 	copy(who.node[:], f.body[18:])
@@ -435,7 +437,7 @@ func explain(err error) error {
 	var ne net.Error
 	switch {
 	case errors.Is(err, syscall.Errno(10061)): // WSAECONNREFUSED
-		return errors.New("računar radi, ali CrossShare na njemu nije pokrenut ili je port drugačiji")
+		return errors.New("računar radi, ali CrosShare na njemu nije pokrenut ili je port drugačiji")
 	case errors.As(err, &ne) && ne.Timeout():
 		return errors.New("nema odgovora; proveri IP, da li je program tamo pokrenut i da li ga firewall propušta")
 	case strings.Contains(err.Error(), "bad certificate"):

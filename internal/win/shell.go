@@ -75,7 +75,7 @@ func (t Tray) call(op uintptr, icon uintptr, tip, balloon string) bool {
 	if balloon != "" {
 		n.flags |= 0x10
 		n.infoFlags = 0x10 // no sound
-		put(n.title[:], "CrossShare")
+		put(n.title[:], "CrosShare")
 		put(n.info[:], balloon)
 	}
 	r, _, _ := pShellNotifyIcon.Call(op, uintptr(unsafe.Pointer(&n)))

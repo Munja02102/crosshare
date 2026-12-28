@@ -1,4 +1,4 @@
-// CrossShare lets two people move their mouse and keyboard between two Windows
+// CrosShare lets two people move their mouse and keyboard between two Windows
 // computers on the same network, and work on one of them at the same time.
 package main
 
@@ -13,7 +13,7 @@ import (
 	"strings"
 	"syscall"
 
-	"crossshare/internal/win"
+	"crosshare/internal/win"
 )
 
 func main() {
@@ -35,14 +35,14 @@ func main() {
 	log.SetOutput(con)
 	log.SetFlags(log.Ltime)
 	// Without a window a crash would leave no trace.
-	if f, err := os.Create(filepath.Join(os.TempDir(), "CrossShare-crash.txt")); err == nil {
+	if f, err := os.Create(filepath.Join(os.TempDir(), "CrosShare-crash.txt")); err == nil {
 		debug.SetCrashOutput(f, debug.CrashOptions{})
 		f.Close()
 	}
 
 	win.DPIAware()
-	if !win.SingleInstance(`Local\CrossShare`) {
-		fatal("CrossShare je već pokrenut. Ikona je pored sata.")
+	if !win.SingleInstance(`Local\CrosShare`) {
+		fatal("CrosShare je već pokrenut. Ikona je pored sata.")
 	}
 	cfg, created, err := loadConfig(*path)
 	if err != nil {
@@ -68,7 +68,7 @@ func main() {
 	if created {
 		fmt.Fprintf(con, `
 Napravljen je %s
-  1. kopiraj crossshare.exe i ovaj config.json na drugi računar (key mora biti isti)
+  1. kopiraj crosshare.exe i ovaj config.json na drugi računar (key mora biti isti)
   2. na svakom računaru u "peer" upiši IP adresu DRUGOG računara (ovaj je %s)
   3. "peer_side" kaže gde je drugi monitor: na jednom računaru "right", na drugom "left"
 Zatim zaustavi program i ponovo ga pokreni na oba.
@@ -83,6 +83,6 @@ Zatim zaustavi program i ponovo ga pokreni na oba.
 }
 
 func fatal(s string) {
-	win.ErrorBox("CrossShare", s)
+	win.ErrorBox("CrosShare", s)
 	os.Exit(1)
 }

@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	"crossshare/internal/win"
+	"crosshare/internal/win"
 )
 
 var repeat int
@@ -47,8 +47,8 @@ func testWindow(title string, x int32) {
 		}
 		return win.DefProc(h, m, w, l)
 	})
-	win.Class("CrossShareProbe", proc)
-	h := win.Create(0, "CrossShareProbe", title, 0x10CF0000, x, 150, 600, 300, 0)
+	win.Class("CrosShareProbe", proc)
+	h := win.Create(0, "CrosShareProbe", title, 0x10CF0000, x, 150, 600, 300, 0)
 	edit = win.Create(0, "EDIT", "", 0x50200044, 0, 0, 580, 250, h)
 	win.Loop()
 }
@@ -80,7 +80,7 @@ func run() {
 	defer func() { win.Activate(original, time.Second) }()
 
 	self, _ := os.Executable()
-	tmp, _ := os.MkdirTemp("", "crossshare-probe-")
+	tmp, _ := os.MkdirTemp("", "crosshare-probe-")
 	defer os.RemoveAll(tmp)
 	var procs []*exec.Cmd
 	defer func() {

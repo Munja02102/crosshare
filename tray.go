@@ -5,11 +5,11 @@ import (
 	"sync/atomic"
 	"syscall"
 
-	"crossshare/internal/win"
+	"crosshare/internal/win"
 )
 
 const (
-	trayClass  = "CrossShareTray"
+	trayClass  = "CrosShareTray"
 	msgTray    = win.WM_APP + 1
 	msgRefresh = win.WM_APP + 2
 )
@@ -29,9 +29,9 @@ func startTray(color [3]byte, open, stop func()) *tray {
 		on, off := trayIcon(color), trayIcon([3]byte{0x8a, 0x8a, 0x8a})
 		look := func() (uintptr, string) {
 			if t.connected.Load() {
-				return on, "CrossShare: povezano"
+				return on, "CrosShare: povezano"
 			}
-			return off, "CrossShare: čekam drugi računar"
+			return off, "CrosShare: čekam drugi računar"
 		}
 		restarted := win.RegisterMessage("TaskbarCreated")
 		proc := syscall.NewCallback(func(h, m, w, l uintptr) uintptr {
@@ -61,7 +61,7 @@ func startTray(color [3]byte, open, stop func()) *tray {
 			return win.DefProc(h, m, w, l)
 		})
 		win.Class(trayClass, proc)
-		h := win.Create(0x80, trayClass, "CrossShare", 0x80000000, 0, 0, 0, 0, 0)
+		h := win.Create(0x80, trayClass, "CrosShare", 0x80000000, 0, 0, 0, 0, 0)
 		t.icon = win.Tray{Hwnd: h, Msg: msgTray}
 		win.AllowMessage(h, msgTray)
 		win.AllowMessage(h, restarted)

@@ -6,7 +6,7 @@ import (
 	"sync"
 	"syscall"
 
-	"crossshare/internal/win"
+	"crosshare/internal/win"
 )
 
 // clipboard keeps the two computers' clipboards the same: the last thing copied
@@ -48,8 +48,8 @@ func startClipboard(onParts func([]clipPart), onFiles func([]string), fetch func
 			}
 			return win.DefProc(h, m, w, l)
 		})
-		win.Class("CrossShareClipboard", proc)
-		c.hwnd = win.Create(0, "CrossShareClipboard", "CrossShare", 0, 0, 0, 0, 0, 0)
+		win.Class("CrosShareClipboard", proc)
+		c.hwnd = win.Create(0, "CrosShareClipboard", "CrosShare", 0, 0, 0, 0, 0, 0)
 		if !win.ClipListen(c.hwnd) {
 			log.Print("clipboard neće raditi: Windows nije dozvolio praćenje")
 		}

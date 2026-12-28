@@ -1,16 +1,25 @@
-# CrossShare
+# CrosShare
 
-Dva Windows računara jedan pored drugog, dva korisnika. Svako može mišem da pređe preko ivice na drugi monitor i da tamo klikće, kuca i pastuje, **dok drugi korisnik radi na istom računaru**.
+CrosShare spaja dva Windows računara koji stoje jedan pored drugog, tako da dva korisnika mogu da rade zajedno. Svako može mišem da pređe preko ivice ekrana na drugi monitor i da tamo klikće, kuca i pastuje, **dok drugi korisnik radi na istom računaru**.
+
+- **Dva korisnika istovremeno.** Svako ima svoj kursor i svoj prozor u kom kuca. Kursor gosta je u boji.
+- **Zajednički clipboard.** Tekst, slike i fajlovi se kopiraju na jednom računaru, a pastuju na drugom.
+- **Šifrovana veza.** Računari se povezuju direktno preko lokalne mreže, a poveže se samo onaj ko ima isti ključ.
+- **Jedan `.exe`, bez instalacije.** Program ne prenosi sliku ekrana, jer su monitori jedan pored drugog.
 
 ## Pokretanje
 
-1. Kopiraj isti `crossshare.exe` na oba računara. Na prvom ga pokreni kao administrator da napravi `config.json`, pa ga zatvori.
+1. Kopiraj isti `crosshare.exe` na oba računara. Na prvom ga pokreni kao administrator da napravi `config.json`, pa ga zatvori.
 2. Kopiraj taj `config.json` na drugi računar. `key` mora biti isti na oba.
 3. Na **svakom** računaru u `"peer"` upiši IP adresu **drugog** računara.
 4. `"peer_side"` kaže gde je drugi monitor: na jednom računaru `"right"`, na drugom `"left"`.
 5. Pokreni program kao administrator na oba. Ikona pored sata je siva dok čeka, a u boji kad se računari povežu.
 
 Oba računara i čekaju vezu i zovu drugi, na istom portu. Dovoljno je da veza prođe u jednom smeru.
+
+### Prelazak sa CrossShare na CrosShare
+
+Program se ranije zvao CrossShare (`crossshare.exe`). Postojeći `config.json` važi i dalje, a stara i nova verzija mogu međusobno da se povežu. Windows dozvolu za mrežu pamti po imenu fajla, pa će za `crosshare.exe` možda ponovo pitati.
 
 ### Ako se ne poveže
 
@@ -23,8 +32,9 @@ Test-NetConnection IP_DRUGOG_RACUNARA -Port 23000
 `TcpTestSucceeded : True` bar sa jednog računara znači da je mreža u redu. Ako je na oba `False`, dozvoli port u PowerShell-u kao administrator:
 
 ```powershell
-New-NetFirewallRule -DisplayName "CrossShare port" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 23000 -RemoteAddress LocalSubnet
+New-NetFirewallRule -DisplayName "CrosShare port" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 23000 -RemoteAddress LocalSubnet
 ```
+
 ## Korišćenje
 
 - Program radi u pozadini, sa ikonom pored sata (možda je pod strelicom `^`). Klik otvara konzolu sa porukama, a desni klik ima **Zaustavi**.
@@ -35,6 +45,8 @@ New-NetFirewallRule -DisplayName "CrossShare port" -Direction Inbound -Action Al
 - Fajlovi preko 100 MB: prvi Ctrl+V pokreće preuzimanje, a posle zvučnog signala Ctrl+V ih pastuje.
 
 ## config.json
+
+Fajl stoji pored `crosshare.exe`. Izmene važe tek kad se program ponovo pokrene.
 
 | Polje | Značenje |
 |---|---|
@@ -57,23 +69,12 @@ New-NetFirewallRule -DisplayName "CrossShare port" -Direction Inbound -Action Al
 
 ## Kako radi
 
-- `hook.go` hvata miš i tastaturu, `arbiter.go` pozajmljuje fokus i pravi kursor onome kome trebaju, a unos drugog za to vreme čeka u redu.
-- `link.go` je veza: TLS 1.3, posebno unos, posebno clipboard i fajlovi.
-- `tray.go` i `console.go` su ikona i konzola. Konzola je poseban proces, pa njeno zatvaranje ne gasi program.
-- `overlay.go` crta kursore u boji, a `clipboard.go` i `files.go` prenose kopirano.
+Windows ima samo jedan pravi kursor i jedan prozor u fokusu. CrosShare hvata miš i tastaturu oba korisnika i pozajmljuje fokus i kursor onome kome trebaju. Unos drugog za to vreme čeka u redu, obično samo trenutak.
+
+Program je napisan u Go-u i nema spoljnih zavisnosti. Izgradnja:
 
 ```powershell
-go build -trimpath -ldflags "-s -w -H windowsgui" -o crossshare.exe .
+go build -trimpath -ldflags "-s -w -H windowsgui" -o crosshare.exe .
 ```
 
-Test pomera miš i kuca u svojim prozorima, pa ne diraj računar dok traje (oko 30 s):
-
-```powershell
-$env:CROSSSHARE_DESKTOP_TEST='1'; go test -v .
-```
-
-Merenje kašnjenja miša i potrošnje mreže (oko 40 s):
-
-```powershell
-$env:CROSSSHARE_BENCH='1'; go test -v -run TestBench .
-```
+Struktura koda, testovi i pravila za rad na projektu su u [CLAUDE.md](CLAUDE.md).

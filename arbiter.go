@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"crossshare/internal/win"
+	"crosshare/internal/win"
 )
 
 // The arbiter lets two people share one Windows desktop. Windows has a single

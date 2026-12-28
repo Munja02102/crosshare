@@ -7,11 +7,11 @@ import (
 	"os/exec"
 	"sync"
 
-	"crossshare/internal/win"
+	"crosshare/internal/win"
 )
 
 // The program itself has no window. The console is a second copy of the program
-// that only shows messages, so closing it with X does not stop CrossShare.
+// that only shows messages, so closing it with X does not stop CrosShare.
 // Messages go to it over a pipe, and Ctrl+C comes back over another one.
 
 const (
@@ -118,13 +118,13 @@ func (c *console) close() {
 // runViewer is the console window's process.
 func runViewer() {
 	stop := func() { io.WriteString(os.Stdout, stopCommand+"\n") }
-	if !win.OpenConsole("CrossShare", stop) {
+	if !win.OpenConsole("CrosShare", stop) {
 		return
 	}
 	screen, err := os.OpenFile("CONOUT$", os.O_RDWR, 0)
 	if err != nil {
 		return
 	}
-	io.WriteString(screen, "Ctrl+C zaustavlja CrossShare. Ako samo zatvoriš ovaj prozor, program nastavlja da radi.\n\n")
+	io.WriteString(screen, "Ctrl+C zaustavlja CrosShare. Ako samo zatvoriš ovaj prozor, program nastavlja da radi.\n\n")
 	io.Copy(screen, os.Stdin) // ends when the program stops
 }

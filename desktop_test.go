@@ -16,21 +16,21 @@ import (
 	"testing"
 	"time"
 
-	"crossshare/internal/win"
+	"crosshare/internal/win"
 )
 
 // This test drives the real desktop: it runs the whole program, plays the other
 // computer over a real encrypted connection, and plays the local person with
 // marked input. It only clicks and types in windows it opened.
-// Run it with CROSSSHARE_DESKTOP_TEST=1.
+// Run it with CROSSHARE_DESKTOP_TEST=1.
 
 func TestMain(m *testing.M) {
-	if os.Getenv("CROSSSHARE_BURN") != "" {
+	if os.Getenv("CROSSHARE_BURN") != "" {
 		burn()
 		return
 	}
 	win.DPIAware()
-	if n := os.Getenv("CROSSSHARE_TEST_WINDOW"); n != "" {
+	if n := os.Getenv("CROSSHARE_TEST_WINDOW"); n != "" {
 		runtime.LockOSThread()
 		testWindow(n)
 		return
@@ -61,8 +61,8 @@ func testWindow(name string) {
 		}
 		return win.DefProc(h, m, w, l)
 	})
-	win.Class("CrossShareTest", proc)
-	h := win.Create(8, "CrossShareTest", name+" 0", 0x00CF0000, x, 150, 600, 400, 0)
+	win.Class("CrosShareTest", proc)
+	h := win.Create(8, "CrosShareTest", name+" 0", 0x00CF0000, x, 150, 600, 400, 0)
 	win.Create(0, "EDIT", "", 0x50200044, 0, 0, 580, 200, h)
 	win.Create(0, "BUTTON", "klik", 0x50000000, 0, 210, 580, 140, h)
 	win.Show(h, 4)
@@ -87,7 +87,7 @@ func (w testWin) point(class string) win.Point {
 
 func openWindow(t *testing.T, name string) testWin {
 	c := exec.Command(os.Args[0])
-	c.Env = append(os.Environ(), "CROSSSHARE_TEST_WINDOW="+name)
+	c.Env = append(os.Environ(), "CROSSHARE_TEST_WINDOW="+name)
 	if _, err := c.StdinPipe(); err != nil {
 		t.Fatal(err)
 	}
@@ -226,8 +226,8 @@ func saveClipboard(t *testing.T) {
 }
 
 func TestDesktop(t *testing.T) {
-	if os.Getenv("CROSSSHARE_DESKTOP_TEST") == "" {
-		t.Skip("set CROSSSHARE_DESKTOP_TEST=1 to run")
+	if os.Getenv("CROSSHARE_DESKTOP_TEST") == "" {
+		t.Skip("set CROSSHARE_DESKTOP_TEST=1 to run")
 	}
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -478,7 +478,7 @@ func TestDesktop(t *testing.T) {
 		if _, err := os.Stat(chrome); err != nil {
 			t.Skip("Chrome is not installed")
 		}
-		dir, _ := os.MkdirTemp("", "crossshare-chrome-")
+		dir, _ := os.MkdirTemp("", "crosshare-chrome-")
 		page := filepath.Join(dir, "p.html")
 		os.WriteFile(page, []byte(`<title>CSChrome=</title><textarea id=t style="width:95%;height:90vh"></textarea><script>let t=document.getElementById("t");t.oninput=()=>document.title="CSChrome="+t.value;let n=0;addEventListener("wheel",e=>{n+=Math.sign(e.deltaY);document.title="CSChrome=wheel"+n})</script>`), 0o600)
 		c := exec.Command(chrome, "--user-data-dir="+filepath.Join(dir, "u"), "--no-first-run", "--no-default-browser-check", "--window-position=700,150", "--window-size=700,500", "--app=file:///"+filepath.ToSlash(page))

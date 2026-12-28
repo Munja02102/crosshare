@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"crossshare/internal/win"
+	"crosshare/internal/win"
 )
 
 func newTestLink(t *testing.T, key string) *link {
@@ -173,7 +173,7 @@ func filePair(t *testing.T) (from, to *transfers, offers chan []byte) {
 
 func TestFilesAndFoldersArrive(t *testing.T) {
 	src := t.TempDir()
-	big := bytes.Repeat([]byte("CrossShare"), 100_000)
+	big := bytes.Repeat([]byte("CrosShare"), 100_000)
 	files := map[string][]byte{"čšž đ.txt": []byte("zdravo"), "folder/pod/big.bin": big, "folder/empty": nil}
 	for n, b := range files {
 		p := filepath.Join(src, filepath.FromSlash(n))

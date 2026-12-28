@@ -14,12 +14,12 @@ import (
 	"testing"
 	"time"
 
-	"crossshare/internal/win"
+	"crosshare/internal/win"
 )
 
 // TestBench measures how smooth the local person's cursor stays while the
 // remote person works on the same desktop, and how much network that takes.
-// Run it with CROSSSHARE_BENCH=1, or with part of a scenario's name. It moves the mouse and types in its own windows.
+// Run it with CROSSHARE_BENCH=1, or with part of a scenario's name. It moves the mouse and types in its own windows.
 
 // meter is a TCP relay that counts what passes from the remote person.
 type meter struct{ bytes, packets atomic.Int64 }
@@ -74,8 +74,8 @@ func percentile(d []time.Duration, p float64) time.Duration {
 }
 
 func TestBench(t *testing.T) {
-	if os.Getenv("CROSSSHARE_BENCH") == "" {
-		t.Skip("set CROSSSHARE_BENCH=1 to run")
+	if os.Getenv("CROSSHARE_BENCH") == "" {
+		t.Skip("set CROSSHARE_BENCH=1 to run")
 	}
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -143,14 +143,14 @@ func TestBench(t *testing.T) {
 	}
 	t.Logf("%-24s %8s %8s %8s | %6s %6s %9s | %8s %6s", "scenario", "lag p50", "p99", "max", "jumps", "warps", "away", "kbit/s", "pkt/s")
 	for _, s := range scenarios {
-		if only := os.Getenv("CROSSSHARE_BENCH"); only != "1" && !strings.Contains(s.name, only) {
+		if only := os.Getenv("CROSSHARE_BENCH"); only != "1" && !strings.Contains(s.name, only) {
 			continue
 		}
 		var burners []*exec.Cmd
 		if s.load {
 			for range runtime.NumCPU() {
 				c := exec.Command(os.Args[0])
-				c.Env = append(os.Environ(), "CROSSSHARE_BURN=1")
+				c.Env = append(os.Environ(), "CROSSHARE_BURN=1")
 				if c.Start() == nil {
 					burners = append(burners, c)
 				}

@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"sync"
 
-	"crossshare/internal/win"
+	"crosshare/internal/win"
 )
 
 type config struct {
@@ -138,7 +138,7 @@ func startNode(cfg config, acceptTest bool) (*node, error) {
 	}
 	n := &node{cfg: cfg, link: &link{cfg: tc, me: identity{right: cfg.PeerSide == "right", hasPeer: cfg.Peer != ""}}}
 	rand.Read(n.link.me.node[:])
-	if n.temp, err = os.MkdirTemp("", "CrossShare-"); err != nil {
+	if n.temp, err = os.MkdirTemp("", "CrosShare-"); err != nil {
 		return nil, err
 	}
 	if n.ln, err = net.Listen("tcp", net.JoinHostPort(cfg.bind, strconv.Itoa(cfg.Port))); err != nil {

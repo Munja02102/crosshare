@@ -5,7 +5,7 @@ import (
 	"sync/atomic"
 	"syscall"
 
-	"crossshare/internal/win"
+	"crosshare/internal/win"
 )
 
 // overlay draws the coloured cursors in small click-through windows.
@@ -43,11 +43,11 @@ func startOverlay(a *arbiter, remoteColor, localColor [3]byte) *overlay {
 			}
 			return win.DefProc(h, m, w, l)
 		})
-		win.Class("CrossShareCursor", proc)
+		win.Class("CrosShareCursor", proc)
 		// layered, click-through, topmost, no taskbar button, never active
 		const ex = 0x80000 | 0x20 | 0x8 | 0x80 | 0x08000000
-		rem = win.Create(ex, "CrossShareCursor", "", 0x80000000, 0, 0, arrowSize, arrowSize, 0)
-		loc = win.Create(ex, "CrossShareCursor", "", 0x80000000, 0, 0, arrowSize, arrowSize, 0)
+		rem = win.Create(ex, "CrosShareCursor", "", 0x80000000, 0, 0, arrowSize, arrowSize, 0)
+		loc = win.Create(ex, "CrosShareCursor", "", 0x80000000, 0, 0, arrowSize, arrowSize, 0)
 		win.SetLayered(rem, arrowSize, arrowSize, arrow(remoteColor))
 		win.SetLayered(loc, arrowSize, arrowSize, arrow(localColor))
 		o.hwnd = rem

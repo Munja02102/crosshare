@@ -1,4 +1,4 @@
-// Package win holds the small set of Win32 bindings CrossShare needs.
+// Package win holds the small set of Win32 bindings CrosShare needs.
 // It uses only the standard library, so the program has no dependencies.
 package win
 
@@ -73,7 +73,7 @@ type Msg struct {
 
 // ---- input injection ----
 
-// Tag marks events injected by CrossShare itself so its hooks ignore them.
+// Tag marks events injected by CrosShare itself so its hooks ignore them.
 const Tag uintptr = 0x43525353
 
 // TestTag marks events that the self test wants treated as physical input.
