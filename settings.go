@@ -153,6 +153,13 @@ func (s *settings) learn(address string) {
 	log.Printf("drugi računar sada ima adresu %s, zapamtio sam je", address)
 }
 
+// now returns the settings the program runs with.
+func (s *settings) now() config {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cfg
+}
+
 func (s *settings) peer() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()

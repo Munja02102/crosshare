@@ -15,7 +15,7 @@ Pravila:
 
 1. Menjaj fajlove samo u `dev/` i tamo komituj, u malim celinama. U korenu ne menjaj kod.
 2. U `main` spajaj tek kad korisnik kaže da je nova verzija dobra: `git merge --ff-only dev` iz korena.
-3. Svaka verzija za korisnika dobija novi broj i opis na vrhu `changelog.json`, u istom komitu u kom je završena. Piši kratko, šta korisnik dobija, bez tehničkih reči. Vrste su `novo`, `bolje` i `popravljeno`.
+3. Svaka verzija za korisnika dobija novi broj i opis na vrhu `changelog.json`, u istom komitu u kom je završena. Piši kratko, šta korisnik dobija, bez tehničkih reči. Vrste su `novo`, `bolje` i `popravljeno`. Nacrtaj i poster `art/<broj>.svg` (vidi niže).
 4. Posle spajanja u `main` pokreni iz korena `powershell -ExecutionPolicy Bypass -File tools\release.ps1`. Skripta ostavi gotovu verziju u folderu `nova`, a program je sam ponudi u prozoru Verzije. Šta je novije odlučuje vreme komita, a ne broj, pa izgradnja sa nesačuvanim izmenama nije verzija.
 5. `crosshare.exe` u korenu ne prepisuj. Zameni ga korisnik klikom na **Ažuriraj**. Ručna zamena je potrebna samo ako je tamo verzija starija od 1.5, i to uz dogovor. Ne gasi program sam, nego zamoli korisnika (desni klik na ikonu, pa **Zaustavi**).
 6. Ako `dev/` ne postoji, napravi ga iz korena: `git worktree add dev dev`.
@@ -33,7 +33,8 @@ Worktree koristi relativne putanje, pa preimenovanje foldera projekta ne kvari g
 | `settings.go`, `settings.html` | Prozor Podešavanja: lokalni HTTP server (127.0.0.1, token) i stranica u Edge prozoru. |
 | `autostart.go` | Pokretanje sa Windowsom kroz Task Scheduler (zadatak `CrosShare`). |
 | `update.go` | Nove verzije iz foldera `nova` ili sa drugog računara: ponuda, provera, zamena `.exe` fajla i povratak na prethodnu. |
-| `versions.html` | Prozor Verzije. Služi ga isti server kao Podešavanja, na adresi `/verzije`. |
+| `versions.html` | Prozor Verzije (launcher). Služi ga isti server kao Podešavanja, na adresi `/verzije`. |
+| `art/` | Animirani poster za svaku verziju. Ugrađen je u program i putuje sa opisom verzije na drugi računar. |
 | `changelog.json` | Spisak verzija koji korisnik vidi, najnovija prva. Ugrađen je u program. |
 | `discover.go` | Pronalaženje drugog računara u mreži (UDP poziv potpisan ključem). |
 | `arbiter.go` | Srce programa: čiji je fokus, čiji je pravi kursor, redovi čekanja i prelazak preko ivice. |
@@ -43,7 +44,9 @@ Worktree koristi relativne putanje, pa preimenovanje foldera projekta ne kvari g
 | `clipboard.go` | Praćenje i postavljanje clipboard-a. |
 | `files.go` | Ponuda, slanje i prijem fajlova, provera putanja. |
 | `overlay.go` | Kursori u boji, sa imenom ili brojem fajlova. |
-| `tray.go` | Ikona pored sata i meni. |
+| `tray.go` | Ikona pored sata i meni na desni klik. |
+| `panel.go` | Panel koji se otvara klikom na ikonu. Program ga crta sam, bez Edge-a, da bi se otvorio odmah. |
+| `canvas.go` | Crtanje oblika i teksta za panel. |
 | `console.go` | Konzola sa porukama. To je drugi proces istog programa (`-viewer`). |
 | `internal/win/` | Win32 pozivi: `win.go` (unos, fokus, prozori, hook), `desktop.go` (clipboard, slojeviti prozori), `shell.go` (ikona, meni, konzola), `ole.go` (COM za prevlačenje), `priority.go`. |
 | `tools/release.ps1` | Pravi gotovu verziju od grane `main` u folder `nova`. |
@@ -52,6 +55,7 @@ Worktree koristi relativne putanje, pa preimenovanje foldera projekta ne kvari g
 | `link_test.go` | Testovi mreže, fajlova, podešavanja i ivice. Ne diraju miš. |
 | `settings_test.go` | Testovi podešavanja, veličine kursora i ponovnog pokretanja. Ne diraju miš. |
 | `discover_test.go`, `update_test.go` | Testovi pronalaženja, ažuriranja i pauze. Ne diraju miš. |
+| `panel_test.go` | Izgled i dugmad panela. Sa `CROSSHARE_PICTURE=<folder>` snimi slike. |
 | `autostart_test.go` | Pravi zadatak pod drugim imenom, pokreće ga i briše. |
 | `drag_test.go`, `internal/win/ole_test.go` | Testovi prevlačenja bez miša; fajlovi se daju pravom Exploreru. |
 | `desktop_test.go`, `drag_desktop_test.go`, `bench_test.go` | Test na pravom desktopu i merenje kašnjenja. **Pomeraju miš i kucaju.** |
@@ -70,6 +74,8 @@ Worktree koristi relativne putanje, pa preimenovanje foldera projekta ne kvari g
 - Da li se program pokreće sa Windowsom zna samo Task Scheduler, a ne `config.json`. Ključ Run ne odgovara, jer ne može da pokrene program kao administrator.
 - Izgled prozora: polovine su boje korisnika, pa tekst uvek koristi `--ink-me` i `--ink-guest`, koje se računaju iz boje.
 - Program iz foldera `nova` ne pokreći pre nego što korisnik klikne **Ažuriraj**. Podaci o njemu se čitaju iz `verzija.json`.
+- Poster je SVG 800x800 bez skripti, animiran CSS-om. Boje se pišu kao `{me}`, `{guest}`, `{bg}`, `{ink}`, `{inkme}` i `{inkguest}`, a podlogu bira `paint` u `changelog.json` (`me`, `guest` ili `black`). Prikazuje se samo kao slika, jer može da stigne sa drugog računara.
+- Panel se crta 25 puta u sekundi dok je otvoren. Donji deo se crta samo kad se promeni ono što prikazuje (`stillKey`).
 - Između stranica prozora prelazi se sa `location.replace`, jer stranica sa istorijom ne može sama da zatvori prozor.
 - Stranica podešavanja ne učitava ništa sa interneta. Zahtevi bez tokena ili sa drugim `Host` moraju da budu odbijeni.
 - Tekst `"crossshare identity v1"` u `link.go` namerno ima staro ime. Ako se promeni, verzije sa istim ključem odbijaju jedna drugu.

@@ -14,7 +14,7 @@ const (
 	msgRefresh = win.WM_APP + 2
 )
 
-// tray is the icon next to the clock: a click opens the console, a right click
+// tray is the icon next to the clock: a click opens the panel, a right click
 // opens the menu. The icon is grey until the other computer is connected.
 type tray struct {
 	icon      win.Tray
@@ -28,6 +28,7 @@ type tray struct {
 type trayActions struct {
 	console, settings, versions, stop func()
 	pause                             func(on bool)
+	panel                             func(near win.Point)
 }
 
 func startTray(color [3]byte, do trayActions) *tray {
@@ -53,7 +54,7 @@ func startTray(color [3]byte, do trayActions) *tray {
 			case msgTray:
 				switch l {
 				case win.WM_LBUTTONUP:
-					do.console()
+					do.panel(win.CursorPos())
 				case win.NIN_BALLOONUSERCLICK:
 					if t.newer.Load() {
 						do.versions()
@@ -93,7 +94,7 @@ func startTray(color [3]byte, do trayActions) *tray {
 		win.AllowMessage(h, msgTray)
 		win.AllowMessage(h, restarted)
 		icon, tip := look()
-		t.icon.Add(icon, tip, "Radi u pozadini. Klik na ikonu otvara konzolu, desni klik podešavanja.")
+		t.icon.Add(icon, tip, "Radi u pozadini. Klikni na ikonu za verzije, podešavanja i pauzu.")
 		close(ready)
 		win.Loop()
 	}()

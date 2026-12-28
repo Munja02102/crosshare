@@ -88,7 +88,7 @@ var (
 )
 
 // TextMask draws one line of text and returns how much of every pixel it covers.
-func TextMask(text string, height int) (w, h int, cover []byte) {
+func TextMask(text, face string, height int) (w, h int, cover []byte) {
 	u, err := syscall.UTF16FromString(text)
 	if err != nil || len(u) < 2 {
 		return 0, 0, nil
@@ -96,7 +96,11 @@ func TextMask(text string, height int) (w, h int, cover []byte) {
 	n := uintptr(len(u) - 1)
 	dc, _, _ := pCreateCompatibleDC.Call(0)
 	defer pDeleteDC.Call(dc)
-	font, _, _ := pCreateFont.Call(uintptr(-int32(height)), 0, 0, 0, 600, 0, 0, 0, 1, 0, 0, 4, 0, uintptr(unsafe.Pointer(utf16("Segoe UI")))) // 4: smooth, grey
+	weight := uintptr(400) // faces such as Segoe UI Semibold have theirs in the name
+	if face == "Segoe UI" {
+		weight = 600
+	}
+	font, _, _ := pCreateFont.Call(uintptr(-int32(height)), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 4, 0, uintptr(unsafe.Pointer(utf16(face)))) // 4: smooth, grey
 	defer pDeleteObject.Call(font)
 	oldFont, _, _ := pSelectObject.Call(dc, font)
 	defer pSelectObject.Call(dc, oldFont)
@@ -122,6 +126,34 @@ func TextMask(text string, height int) (w, h int, cover []byte) {
 	}
 	return w, h, cover
 }
+
+// WorkArea is the part of a monitor that the taskbar leaves free.
+func WorkArea(p Point) Rect {
+	m := struct {
+		size          uint32
+		monitor, work Rect
+		flags         uint32
+	}{size: 40}
+	mon, _, _ := pMonitorFromPoint.Call(uintptr(uint32(p.X))|uintptr(uint32(p.Y))<<32, 2)
+	pGetMonitorInfo.Call(mon, uintptr(unsafe.Pointer(&m)))
+	return m.work
+}
+
+// SystemDPI is the number of pixels per inch of the main monitor.
+func SystemDPI() int {
+	if r, _, _ := pGetDpiForSystem.Call(); r != 0 {
+		return int(r)
+	}
+	return 96
+}
+
+// Front makes a window of this process the active one.
+func Front(h HWND) { pSetForegroundWindow.Call(uintptr(h)) }
+
+var (
+	pMonitorFromPoint = user32.NewProc("MonitorFromPoint")
+	pGetDpiForSystem  = user32.NewProc("GetDpiForSystem")
+)
 
 // PostWheel scrolls the window at p without moving the cursor there. It returns
 // false for Store apps, which ignore such messages.

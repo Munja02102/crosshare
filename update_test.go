@@ -178,6 +178,9 @@ func TestListOfVersions(t *testing.T) {
 			t.Errorf("version %q is out of order", r.Version)
 		}
 		last = v
+		if !strings.HasPrefix(r.Art, "<svg ") || strings.Contains(r.Art, "<script") || !slices.Contains([]string{"me", "guest", "black"}, r.Paint) {
+			t.Errorf("version %s has no good picture", r.Version)
+		}
 		if r.Title == "" || r.Date == "" || len(r.Items) == 0 {
 			t.Errorf("version %s says nothing", r.Version)
 		}
@@ -211,14 +214,13 @@ func (f *fakeUpdates) versions() versions { return f.shown }
 
 func previewVersions() versions {
 	u := &updater{exe: "x"}
-	json.Unmarshal(changelog, &u.mine.Notes)
+	all, _ := thisProgram(os.Args[0])
+	u.mine.Notes, u.mine.Arch = all.Notes[1:], all.Arch
 	u.mine.Build, u.mine.Version = 1_798_451_040, u.mine.Notes[0].Version
-	u.theirs = program{Build: u.mine.Build + 9000, Version: "1.6", Notes: append([]release{{Version: "1.6", Date: "2.1.2027.", Title: "Pokaži mišem", Items: []change{
-		{"novo", "Drži prečicu i oko tvog miša krenu krugovi, da drugi korisnik vidi šta pokazuješ."},
-		{"bolje", "Povezivanje posle buđenja računara je brže."},
-		{"popravljeno", "Ime gosta se više ne preklapa sa ivicom ekrana."}}}}, u.mine.Notes...)}
+	u.theirs = all
+	u.theirs.Build = u.mine.Build + 9000
 	v := u.versions()
-	v.Previous = "1.4"
+	v.Previous = all.Notes[2].Version
 	return v
 }
 

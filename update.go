@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	_ "embed"
+	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -41,12 +41,20 @@ var build string
 //go:embed changelog.json
 var changelog []byte
 
+// Every version has a picture, art/<version>.svg. It may move, with CSS, and has
+// {me}, {guest}, {bg}, {ink}, {inkme} and {inkguest} where colours belong.
+//
+//go:embed art
+var artFiles embed.FS
+
 // release is one version in the list of changes, newest first.
 type release struct {
 	Version string   `json:"version"`
 	Date    string   `json:"date"`
 	Title   string   `json:"title"`
 	Items   []change `json:"items"`
+	Paint   string   `json:"paint,omitempty"` // the ground: me, guest or black
+	Art     string   `json:"art,omitempty"`   // the picture itself
 }
 
 type change struct {
@@ -122,6 +130,10 @@ func thisProgram(exe string) (program, error) {
 	p.Build = buildTime()
 	if err := json.Unmarshal(changelog, &p.Notes); err != nil || len(p.Notes) == 0 {
 		return p, fmt.Errorf("spisak verzija nije ispravan: %w", err)
+	}
+	for i := range p.Notes {
+		b, _ := artFiles.ReadFile("art/" + p.Notes[i].Version + ".svg")
+		p.Notes[i].Art = string(b)
 	}
 	p.Version = p.Notes[0].Version
 	return p, nil

@@ -14,7 +14,7 @@ CrosShare spaja dva Windows računara koji stoje jedan pored drugog, tako da dva
 1. Kopiraj isti `crosshare.exe` na oba računara. Na prvom ga pokreni kao administrator da napravi `config.json`, pa ga zatvori.
 2. Kopiraj taj `config.json` na drugi računar. `key` mora biti isti na oba.
 3. Pokreni program kao administrator na oba. Računari se sami nađu u mreži i povežu.
-4. Desni klik na ikonu pored sata, pa **Podešavanja**. Ako polovine prozora nisu raspoređene kao vaši monitori, pritisni dugme sa dve strelice na ivici.
+4. Klikni na ikonu pored sata, pa na **Podešavanja**. Ako polovine prozora nisu raspoređene kao vaši monitori, pritisni dugme sa dve strelice na ivici.
 
 Ikona je siva dok čeka, a u boji kad se računari povežu.
 
@@ -42,7 +42,7 @@ New-NetFirewallRule -DisplayName "CrosShare port" -Direction Inbound -Action All
 
 ## Korišćenje
 
-- Program radi u pozadini, sa ikonom pored sata (možda je pod strelicom `^`). Klik otvara konzolu sa porukama, a desni klik ima **Podešavanja**, **Verzije**, **Pauza** i **Zaustavi**.
+- Program radi u pozadini, sa ikonom pored sata (možda je pod strelicom `^`). Klik na nju otvara panel: gore je mapa oba monitora uživo, a ispod su **Verzije**, **Podešavanja**, **Pauza**, **Konzola** i **Zaustavi**. Desni klik daje isto kao običan meni.
 - **Pauza** zaustavlja prelazak miševa u oba smera i vraća svakoga na svoj računar. Kopiranje i dalje radi. Traje dok je ne isključiš ili dok se program ne ugasi.
 - U konzoli **Ctrl+C** zaustavlja program. Zatvaranje konzole na X ga ne zaustavlja.
 - Gurni miš preko ivice da pređeš, i nazad da se vratiš. Računa se samo pomeraj kad je miš već na ivici (`edge_push_px`).
@@ -53,19 +53,19 @@ New-NetFirewallRule -DisplayName "CrosShare port" -Direction Inbound -Action All
 
 ## Nova verzija
 
-Desni klik na ikonu pored sata, pa **Verzije**. Prozor pokazuje koju verziju imaš i šta je novo u svakoj. Kad postoji novija, program to javi porukom, a ti klikneš **Ažuriraj**. Program proveri da li nova verzija radi, zameni se i sam se ponovo pokrene. Ništa ne moraš da kopiraš.
+Klikni na ikonu pored sata, pa na **Verzije**. Svaka verzija ima svoj poster sa spiskom novina, a listaš ih strelicama, točkićem ili klikom na broj. Kad postoji novija, program to javi porukom i obojenim dugmetom u panelu, a ti klikneš **Ažuriraj**. Program proveri da li nova verzija radi, zameni se i sam se ponovo pokrene. Ništa ne moraš da kopiraš.
 
 Nova verzija stiže na dva načina, i nijedan ne koristi internet:
 
 - iz foldera `nova` pored programa, gde se ostavlja gotova verzija
 - sa drugog računara, preko vaše veze. Dovoljno je da jedan računar ima noviju.
 
-Ako uključiš **Preuzmi novu verziju kad niko ne radi**, program se ažurira sam, tek kad minut niko ne koristi miš i tastaturu i nijedan fajl se ne prenosi. **Vrati prethodnu verziju** te vraća na onu pre poslednjeg ažuriranja i isključuje automatsko preuzimanje.
+Ako uključiš **Ažuriraj sam kad niko ne radi**, program se ažurira sam, tek kad minut niko ne koristi miš i tastaturu i nijedan fajl se ne prenosi. **Vrati prethodnu** te vraća na onu pre poslednjeg ažuriranja i isključuje automatsko preuzimanje.
 
 Ovo radi tek kad oba računara jednom dobiju verziju 1.5, pa je prvi put kopiraj ručno.
 ## Podešavanja
 
-Desni klik na ikonu pored sata, pa **Podešavanja**. Prozor koristi Edge, koji dolazi uz Windows, i dostupan je samo sa ovog računara dok je otvoren.
+Klikni na ikonu pored sata, pa na **Podešavanja**. Prozor koristi Edge, koji dolazi uz Windows, i dostupan je samo sa ovog računara dok je otvoren.
 
 Svaka polovina prozora je jedan monitor, u boji miša svog korisnika. Veliki miševi u pozadini pokazuju gde je ko sada, a traka na dnu fajlove koji prelaze.
 

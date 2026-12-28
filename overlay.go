@@ -117,7 +117,7 @@ func (o *overlay) redraw() {
 
 // ink is black or white, whichever can be read better on the colour.
 func ink(c [3]byte) [3]byte {
-	if 299*int(c[0])+587*int(c[1])+114*int(c[2]) > 140_000 {
+	if 299*int(c[0])+587*int(c[1])+114*int(c[2]) > 118_000 { // the same as in the windows
 		return [3]byte{20, 20, 20}
 	}
 	return [3]byte{255, 255, 255}
@@ -125,7 +125,7 @@ func ink(c [3]byte) [3]byte {
 
 // withTag puts a label with round ends under the arrow.
 func withTag(arrow []byte, size int, text string, back, ink, edge [3]byte) (w, h int, out []byte) {
-	tw, th, cover := win.TextMask(text, max(14, size*35/100))
+	tw, th, cover := win.TextMask(text, "Segoe UI", max(14, size*35/100))
 	if cover == nil {
 		return size, size, arrow
 	}

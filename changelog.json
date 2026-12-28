@@ -1,6 +1,18 @@
 [
   {
+    "version": "1.6",
+    "paint": "me",
+    "date": "28.12.2026.",
+    "title": "Sve pod jednom ikonom",
+    "items": [
+      {"kind": "novo", "text": "Klikni na ikonu pored sata i iskoči panel sa verzijama, podešavanjima i pauzom."},
+      {"kind": "novo", "text": "Panel uživo pokazuje oba monitora i ko je gde."},
+      {"kind": "bolje", "text": "Launcher je nacrtan iznova: svaka verzija ima svoj poster koji se pomera."}
+    ]
+  },
+  {
     "version": "1.5",
+    "paint": "black",
     "date": "28.12.2026.",
     "title": "Verzije na jednom mestu",
     "items": [
@@ -11,6 +23,7 @@
   },
   {
     "version": "1.4",
+    "paint": "guest",
     "date": "28.12.2026.",
     "title": "Računari se sami nađu",
     "items": [
@@ -22,6 +35,7 @@
   },
   {
     "version": "1.3",
+    "paint": "me",
     "date": "28.12.2026.",
     "title": "Pokretanje sa Windowsom",
     "items": [
@@ -30,6 +44,7 @@
   },
   {
     "version": "1.2",
+    "paint": "black",
     "date": "28.12.2026.",
     "title": "Fajlovi preko ivice",
     "items": [
@@ -42,6 +57,7 @@
   },
   {
     "version": "1.1",
+    "paint": "guest",
     "date": "28.12.2026.",
     "title": "Podešavanja u prozoru",
     "items": [
@@ -52,6 +68,7 @@
   },
   {
     "version": "1.0",
+    "paint": "me",
     "date": "25.12.2026.",
     "title": "Prva verzija",
     "items": [

@@ -360,6 +360,13 @@ func (n *node) watchUpdates(ctx context.Context) {
 	}
 }
 
+// peerRight says where the other monitor is, as both computers have agreed.
+func (n *node) peerRight() bool {
+	n.arb.mu.Lock()
+	defer n.arb.mu.Unlock()
+	return n.arb.peerRight
+}
+
 // idle reports whether a short break in the connection would go unnoticed.
 func (n *node) idle() bool {
 	if len(n.files.active()) > 0 {

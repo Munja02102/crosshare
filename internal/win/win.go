@@ -365,6 +365,7 @@ func DPIAware() { pSetDpiCtx.Call(^uintptr(3)) }
 
 const (
 	WM_DESTROY         = 0x0002
+	WM_ACTIVATE        = 0x0006
 	WM_SETTEXT         = 0x000C
 	WM_GETTEXT         = 0x000D
 	WM_CLOSE           = 0x0010
@@ -440,7 +441,12 @@ func Post(h HWND, msg uint32, w, l uintptr) bool {
 // Timer sends WM_TIMER to a window every ms milliseconds.
 func Timer(h HWND, ms int) { pSetTimer.Call(uintptr(h), 1, uintptr(ms), 0) }
 
-var pSetTimer = user32.NewProc("SetTimer")
+func StopTimer(h HWND) { pKillTimer.Call(uintptr(h), 1) }
+
+var (
+	pSetTimer  = user32.NewProc("SetTimer")
+	pKillTimer = user32.NewProc("KillTimer")
+)
 
 func Module() uintptr { r, _, _ := pGetModuleHandle.Call(0); return r }
 

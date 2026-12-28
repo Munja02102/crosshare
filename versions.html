@@ -5,90 +5,87 @@
 <meta name="viewport" content="width=device-width">
 <title>CrosShare</title>
 <style>
-/* On the left the version you have, as large as it gets. On the right what every
-   version has brought. An update is a wave in the other colour that runs over
-   the old number and leaves the new one behind. */
-:root {
-  --me: #2f9bff; --guest: #ff5a1f;
-  --ink-me: #141414; --ink-guest: #141414;
-  --black: #141414;
-}
+/* Every version is a poster that fills the window and moves. Below it lies the
+   row of all versions and one large button. A new poster comes in behind a wave,
+   and an update rises through the whole window like water. */
+:root { --me: #2f9bff; --guest: #ff5a1f; --ink-me: #141414; --ink-guest: #141414; --black: #141414; --dock: 124px; }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
-body {
-  margin: 0; min-width: 900px; min-height: 640px; display: grid; grid-template-columns: minmax(420px, 42%) 1fr;
-  background: var(--black); color: #fff; font: 15px/1.45 "Segoe UI", sans-serif;
-}
+body { margin: 0; min-width: 900px; min-height: 640px; position: relative; overflow: hidden; background: var(--black); color: #fff; font: 16px/1.45 "Segoe UI", sans-serif; }
 button, input { font: inherit; color: inherit; }
-.big, h1, h2 { font-family: Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; }
+h1, h2 { font-family: Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; }
 
-/* ---- what you have ---- */
-#now { position: relative; overflow: hidden; border-right: 6px solid var(--black); }
-.sheet { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 28px 44px 30px 48px; background: var(--field); color: var(--ink); }
-#have { --field: var(--me); --ink: var(--ink-me); }
-#next { --field: var(--guest); --ink: var(--ink-guest); clip-path: inset(0 0 0 100%); pointer-events: none; }
-.sheet h1 { margin: 26px 0 0 -6px; font-weight: 700; letter-spacing: -.03em; line-height: .86; white-space: nowrap; }
-.where { font-weight: 600; font-size: 17px; margin: 30px 0 0; }
-.sheet p { margin: 14px 0 0; }
-.act { margin-top: 34px; min-height: 104px; }
-.solid {
-  height: 60px; padding: 0 32px; border: 0; border-radius: 30px; cursor: pointer;
-  background: var(--ink); color: var(--field); font-size: 21px; font-weight: 600; white-space: nowrap;
+/* ---- posters ---- */
+#stage { position: absolute; inset: 0 0 var(--dock); overflow: hidden; outline: 0; }
+.poster { position: absolute; inset: 0; overflow: hidden; background: var(--bg); color: var(--ink); }
+.poster img { position: absolute; right: -2%; top: 50%; height: min(104%, 64vw); aspect-ratio: 1; translate: var(--dx, 0) calc(-50% + var(--dy, 0px)); }
+.words { position: absolute; left: 52px; top: 0; bottom: 0; width: 45%; display: flex; flex-direction: column; justify-content: center; }
+.tag { align-self: flex-start; padding: 5px 16px 7px; border-radius: 18px; background: var(--ink); color: var(--bg); font-weight: 600; }
+.poster h1 { margin: 10px 0 0 -8px; font-size: min(45vh, 27vw); line-height: .84; font-weight: 700; letter-spacing: -.035em; white-space: nowrap; }
+.poster.date h1 { font-size: min(14vh, 8vw); line-height: 1; margin: 14px 0; letter-spacing: 0; }
+.poster h2 { margin: 26px 0 0; font-size: 42px; line-height: 1.05; font-weight: 600; text-wrap: balance; }
+.poster ul { margin: 16px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; max-width: 46ch; }
+.poster li b { font-weight: 700; }
+.enter :is(.tag, h1, h2, li) { animation: enter .55s both cubic-bezier(.2, .8, .2, 1); animation-delay: calc(var(--i, 0) * 45ms + 80ms); }
+@keyframes enter { from { opacity: 0; transform: translateX(calc(var(--from) * 70px)); } }
+#settings { position: absolute; z-index: 4; right: 30px; top: 24px; height: 40px; padding: 0 20px; border: 0; border-radius: 20px; background: var(--black); color: #fff; font-weight: 600; cursor: pointer; }
+#settings:hover { background: #333; }
+
+/* ---- the row of versions ---- */
+#dock { position: absolute; inset: auto 0 0; height: var(--dock); display: flex; align-items: center; gap: 28px; padding: 0 30px 0 40px; background: var(--black); }
+#row { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 4px; height: 100%; padding: 0 0 26px; overflow-x: auto; scrollbar-width: none; }
+#row button {
+  position: relative; flex: none; height: 74px; padding: 0 13px; border: 0; background: none; cursor: pointer; color: #b9b9b9;
+  font: 600 30px/74px Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; transition: font-size .3s cubic-bezier(.3, 1.5, .5, 1), color .2s;
 }
-.solid:hover { box-shadow: 0 0 0 5px color-mix(in srgb, var(--ink) 28%, transparent); }
-.plain { align-self: flex-start; height: 36px; padding: 0; border: 0; background: none; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
-:is(button, input):focus-visible { outline: 3px solid var(--ink, #fff); outline-offset: 3px; }
-.low { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
-.switch { display: flex; align-items: center; gap: 13px; font-weight: 600; cursor: pointer; }
-.switch input { appearance: none; flex: none; width: 54px; height: 30px; margin: 0; border: 3px solid var(--ink); border-radius: 15px; cursor: pointer; }
-.switch input::before { content: ""; display: block; width: 16px; height: 16px; margin: 4px; border-radius: 50%; background: var(--ink); transition: transform .2s cubic-bezier(.3, 1.6, .6, 1); }
-.switch input:checked { background: var(--ink); }
-.switch input:checked::before { background: var(--field); transform: translateX(24px); }
+#row button:hover { color: #fff; }
+#row button[aria-current=true] { font-size: 66px; color: var(--hue); }
+#row button.date { font-size: 20px; }
+#row button::after { content: attr(data-note); position: absolute; left: 0; right: 0; bottom: -17px; font: 600 12px/16px "Segoe UI", sans-serif; color: #fff; text-align: center; white-space: nowrap; }
+#row .new::before { content: ""; position: absolute; right: 3px; top: 14px; width: 12px; height: 12px; border-radius: 50%; background: var(--guest); animation: beat 1.4s infinite; }
+@keyframes beat { 50% { transform: scale(1.5); } }
+#act { flex: none; display: flex; align-items: center; gap: 24px; }
+#side { display: grid; justify-items: end; gap: 4px; font-size: 14px; }
+#side p { margin: 0; max-width: 34ch; text-align: right; text-wrap: balance; }
+.switch { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.switch input { appearance: none; flex: none; width: 42px; height: 24px; margin: 0; border: 2px solid #fff; border-radius: 12px; cursor: pointer; }
+.switch input::before { content: ""; display: block; width: 14px; height: 14px; margin: 3px; border-radius: 50%; background: #fff; transition: transform .2s cubic-bezier(.3, 1.6, .6, 1); }
+.switch input:checked { background: #fff; }
+.switch input:checked::before { background: var(--black); transform: translateX(18px); }
+.plain { height: 26px; padding: 0; border: 0; background: none; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+#update { height: 76px; padding: 0 40px; border: 0; border-radius: 38px; background: var(--guest); color: var(--ink-guest); font: 600 32px Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; white-space: nowrap; cursor: pointer; transition: transform .2s cubic-bezier(.3, 1.8, .5, 1), box-shadow .2s; }
+#update:hover:not(:disabled) { transform: scale(1.05); box-shadow: 0 0 0 5px #fff; }
+#update:active:not(:disabled) { transform: scale(.97); }
+:is(button, input):focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+#row button:focus-visible { outline-offset: -4px; }
 
-/* ---- what every version has brought ---- */
-#list { overflow-y: auto; scrollbar-color: #555 var(--black); }
-article { display: grid; grid-template-columns: 118px 1fr; gap: 4px 30px; padding: 32px 48px 34px 40px; }
-article + article { border-top: 1px solid #3a3a3a; }
-article.new { background: var(--guest); color: var(--ink-guest); }
-article.mine { background: var(--me); color: var(--ink-me); }
-article.new, article.mine { border-top: 0; }
-article .big { font-size: 68px; line-height: .9; font-weight: 700; letter-spacing: -.02em; }
-article h2 { margin: 0; font-size: 31px; line-height: 1.1; font-weight: 600; }
-.side { display: flex; flex-direction: column; gap: 9px; }
-ul { margin: 16px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; max-width: 62ch; }
-li { display: grid; grid-template-columns: 96px 1fr; }
-li b { font-weight: 700; }
+/* ---- the water ---- */
+#water { position: absolute; z-index: 5; inset: 0; background: var(--bg); color: var(--ink); clip-path: inset(100% 0 0 0); pointer-events: none; }
+#water .words { width: auto; }
+#water h1 { margin: 0 0 0 -14px; font-size: min(74vh, 46vw); line-height: .84; letter-spacing: -.035em; white-space: nowrap; }
+#water h1.date { font-size: 11vw; }
+#water p { margin: 34px 0 0; font: 600 44px/1.1 Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; }
 
-#say { position: fixed; z-index: 3; left: 50%; bottom: 30px; transform: translate(-50%, 20px); max-width: 80%; padding: 13px 24px; border-radius: 24px; background: #fff; color: var(--black); font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; box-shadow: 0 0 0 4px var(--black); }
+#say { position: fixed; z-index: 6; left: 50%; bottom: calc(var(--dock) + 22px); transform: translate(-50%, 20px); max-width: 80%; padding: 13px 24px; border-radius: 24px; background: var(--black); color: #fff; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; box-shadow: 0 0 0 3px #fff; }
 #say.on { opacity: 1; transform: translate(-50%, 0); }
-@media (max-height: 760px) { .where { margin-top: 14px; } .act { margin-top: 20px; } .sheet h1 { margin-top: 14px; } }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (max-height: 780px) { :root { --dock: 108px; } .poster h1 { font-size: min(36vh, 27vw); } .poster h2 { font-size: 34px; margin-top: 16px; } .poster ul { font-size: 15px; gap: 5px; margin-top: 10px; } }
+@media (prefers-reduced-motion: reduce) { *, ::before { animation: none !important; transition: none !important; } }
 </style>
 
-<section id="now" aria-label="Tvoja verzija">
-  <div class="sheet" id="have">
-    <button type="button" class="plain" id="settings">Podešavanja</button>
-    <div class="where">Tvoja verzija</div>
-    <h1 class="number"></h1>
-    <p id="made"></p>
-    <p id="theirs"></p>
-    <div class="act">
-      <button type="button" class="solid" id="update" hidden></button>
+<main id="stage" tabindex="-1" aria-live="polite"></main>
+<button type="button" id="settings">Podešavanja</button>
+<nav id="dock" aria-label="Verzije">
+  <div id="row"></div>
+  <div id="act">
+    <div id="side">
       <p id="how" role="status"></p>
-    </div>
-    <div class="low">
-      <label class="switch"><input type="checkbox" id="auto">Preuzmi novu verziju kad niko ne radi</label>
+      <label class="switch">Ažuriraj sam kad niko ne radi<input type="checkbox" id="auto"></label>
       <button type="button" class="plain" id="back" hidden></button>
     </div>
+    <button type="button" id="update" hidden></button>
   </div>
-  <div class="sheet" id="next" aria-hidden="true">
-    <div style="height: 36px"></div>
-    <div class="where">Nova verzija</div>
-    <h1 class="number"></h1>
-    <p id="pour">Preuzimam…</p>
-  </div>
-</section>
-<main id="list" tabindex="-1" aria-label="Šta je novo"></main>
+</nav>
+<div id="water" aria-hidden="true"><div class="words"><h1></h1><p>Preuzimam…</p></div></div>
 <div id="say" role="alert"></div>
 
 <script>
@@ -97,81 +94,178 @@ const $ = id => document.getElementById(id)
 const token = location.hash.slice(1)
 const ask = (path, body) => fetch(path, { method: body ? 'POST' : 'GET', headers: { 'X-Token': token }, body: body && JSON.stringify(body) })
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
-let ended = false, leaving = false, known = '', guest = '', state = {}
+const root = document.documentElement
+let ended = false, leaving = false, known = '', guest = '', state = {}, shown = null, releases = [], mine = ''
+
+// ---- colours ----
 
 const ink = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); return .299 * r + .587 * g + .114 * b > 118 ? '#141414' : '#ffffff' }
+const color = { me: '#2f9bff', guest: '#ff5a1f', black: '#141414' }
 function paint(who, c) {
-  document.documentElement.style.setProperty('--' + who, c)
-  document.documentElement.style.setProperty('--ink-' + who, ink(c))
+  color[who] = c
+  root.style.setProperty('--' + who, c)
+  root.style.setProperty('--ink-' + who, ink(c))
 }
+const ground = r => color[r.paint] || color[['me', 'black', 'guest'][releases.indexOf(r) % 3]]
+
+// The picture comes with the version, perhaps from the other computer, so it is
+// shown only as an image, where it cannot run anything.
+const plain = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800"><path transform="translate(190 90) scale(32)" fill="{ink}" d="M0 0V17L4 13.2L6.8 19.6L9.6 18.4L6.9 12.2H12.2Z"/></svg>'
+function picture(r) {
+  const bg = ground(r)
+  const parts = { me: color.me, guest: color.guest, bg, ink: ink(bg), inkme: ink(color.me), inkguest: ink(color.guest) }
+  return 'data:image/svg+xml,' + encodeURIComponent((r.art || plain).replace(/\{(\w+)\}/g, (all, k) => parts[k] || all))
+}
+
+// ---- posters ----
 
 const make = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e }
 const kinds = { novo: 'Novo', bolje: 'Bolje', popravljeno: 'Popravljeno' }
+const isDate = v => v.length > 5
 
-// A number like 1.5 fills the sheet; a date, for programs without one, is smaller.
-function number(sheet, text) {
-  const h = $(sheet).querySelector('.number')
-  h.textContent = text
-  h.style.fontSize = '100px'
-  const s = $(sheet), room = s.clientWidth - 92
-  const range = document.createRange()
-  range.selectNodeContents(h)
-  h.style.fontSize = Math.max(40, Math.min(innerHeight * .4, 330, 100 * room / range.getBoundingClientRect().width)) + 'px'
+function poster(r, from) {
+  const p = make('article', '', 'poster enter' + (isDate(r.version) ? ' date' : ''))
+  p.style.setProperty('--bg', ground(r))
+  p.style.setProperty('--ink', ink(ground(r)))
+  p.style.setProperty('--from', from)
+  const art = make('img')
+  art.alt = ''
+  art.src = picture(r)
+  const words = make('div', '', 'words'), list = make('ul')
+  words.append(make('div', r.state === 'new' ? 'Nova verzija' : r.state === 'mine' ? 'Tvoja verzija' : r.date, 'tag'), make('h1', r.version), make('h2', r.title), list)
+  for (const i of r.items || []) {
+    const li = make('li')
+    li.append(make('b', (kinds[i.kind] || 'Novo') + ': '), i.text)
+    list.append(li)
+  }
+  words.querySelectorAll('.tag, h1, h2, li').forEach((e, i) => e.style.setProperty('--i', i))
+  p.append(art, words)
+  return p
 }
 
+// show brings in the poster of a version behind a wave.
+let sweep = 0
+function show(r, quiet) {
+  if (!r || shown && shown.version === r.version && !quiet) return
+  const old = releases.findIndex(x => shown && x.version === shown.version), now = releases.indexOf(r)
+  const right = old < 0 || now < old // newer ones come from the right
+  const p = poster(r, right ? 1 : -1), stage = $('stage')
+  shown = r
+  for (const b of $('row').children) {
+    const on = b.dataset.version === r.version
+    b.setAttribute('aria-current', on)
+    if (on) b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calm.matches ? 'auto' : 'smooth' })
+  }
+  const run = ++sweep
+  while (stage.children.length > 1) stage.firstChild.remove()
+  if (!stage.children.length || quiet || calm.matches) { stage.replaceChildren(p); return }
+  p.style.clipPath = right ? 'inset(0 0 0 100%)' : 'inset(0 100% 0 0)'
+  stage.append(p)
+  const t0 = performance.now(), w = stage.clientWidth, h = stage.clientHeight
+  const step = t => {
+    if (run !== sweep) return
+    const u = Math.min(1, (t - t0) / 760), k = 1 - (1 - u) ** 3
+    if (u === 1) { p.style.clipPath = ''; while (stage.children.length > 1) stage.firstChild.remove(); return }
+    p.style.clipPath = edge(k, w, h, t, right)
+    requestAnimationFrame(step)
+  }
+  requestAnimationFrame(step)
+}
+
+function edge(k, w, h, t, right) {
+  const pts = [], calmer = Math.max(0, Math.min(1, k * 6, (1 - k) * 6))
+  for (let i = 0; i <= 26; i++) {
+    const y = i / 26 * h, s = calmer * (46 * Math.sin(y / 120 + t / 170) + 18 * Math.sin(y / 47 - t / 110))
+    pts.push(`${((right ? w * (1 - k) : w * k) + s).toFixed(1)}px ${y.toFixed(1)}px`)
+  }
+  return `polygon(${pts.join(',')},${right ? '100% 100%,100% 0' : '0 100%,0 0'})`
+}
+
+const move = by => { const i = releases.indexOf(shown); if (i >= 0) show(releases[Math.max(0, Math.min(releases.length - 1, i - by))]) }
+addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') move(1)
+  else if (e.key === 'ArrowLeft') move(-1)
+})
+let wheeled = 0
+addEventListener('wheel', e => {
+  const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : -e.deltaY
+  if (Math.abs(d) < 8 || performance.now() - wheeled < 420) return
+  wheeled = performance.now()
+  move(d > 0 ? 1 : -1)
+})
+// The picture leans a little away from the mouse, which gives it depth.
+addEventListener('pointermove', e => {
+  if (calm.matches) return
+  $('stage').style.setProperty('--dx', ((.5 - e.clientX / innerWidth) * 34).toFixed(1) + 'px')
+  $('stage').style.setProperty('--dy', ((.5 - e.clientY / innerHeight) * 26).toFixed(1) + 'px')
+})
+
+const greeted = new Set() // new versions that have been shown by themselves
 async function load() {
   const v = await (await ask('/versions')).json()
-  number('have', v.mine)
-  $('made').textContent = v.made === v.mine ? '' : 'Napravljena ' + v.made
-  $('theirs').textContent = v.theirs ? `${guest || 'Drugi računar'} ima ${v.theirs === v.mine ? 'istu' : v.theirs}.` : ''
+  const before = shown?.version, changed = mine !== v.mine
+  releases = v.releases || []
+  mine = v.mine
   $('auto').checked = v.auto
   $('back').hidden = !v.previous
-  $('back').textContent = 'Vrati prethodnu verziju, ' + v.previous
-  $('list').replaceChildren(...v.releases.map(r => {
-    const a = make('article', '', r.state), side = make('div', '', 'side'), main = make('div')
-    side.append(make('div', r.version, 'big'), make('div', r.date))
-    const list = make('ul')
-    for (const i of r.items) { const li = make('li'); li.append(make('b', kinds[i.kind] || ''), make('span', i.text)); list.append(li) }
-    main.append(make('h2', r.title), list)
-    a.append(side, main)
-    return a
+  $('back').textContent = 'Vrati prethodnu, ' + v.previous
+  $('row').replaceChildren(...[...releases].reverse().map(r => {
+    const b = make('button', r.version, (r.state === 'new' ? 'new' : '') + (isDate(r.version) ? ' date' : ''))
+    b.type = 'button'
+    b.dataset.version = r.version
+    b.dataset.note = r.state === 'mine' ? 'tvoja' : r.state === 'new' ? 'nova' : ''
+    b.style.setProperty('--hue', ground(r) === color.black ? '#fff' : ground(r))
+    b.setAttribute('aria-label', `Verzija ${r.version}, ${r.title}`)
+    b.onclick = () => show(r)
+    return b
   }))
+  const first = releases[0], again = releases.find(r => r.version === before)
+  shown = again || null
+  if (first?.state === 'new' && !greeted.has(first.version) && first !== again) {
+    greeted.add(first.version)
+    show(first)
+  } else show(again || first, !!again && !changed)
 }
 
-// ---- the wave ----
+// ---- the water ----
 
-let level = 0, goal = 0, t0 = 0
-function wave(now) {
-  if (!t0) t0 = now
-  // It slows down before the end, because nobody knows how long a download takes.
-  level += (goal - level) * (goal === 1 ? .09 : .025)
-  if (calm.matches) level = goal
-  const w = $('now').clientWidth, h = $('now').clientHeight, x = w * (1 - level), pts = []
-  for (let i = 0; i <= 24; i++) {
-    const y = i / 24 * h, s = Math.min(1, level * 12, (1 - level) * 12)
-    pts.push(`${(x + s * (22 * Math.sin(y / 92 + now / 330) + 9 * Math.sin(y / 37 - now / 210))).toFixed(1)}px ${y.toFixed(1)}px`)
+let level = 0, goal = 0, moving = false
+function rise(t) {
+  // It slows down before the top, because nobody knows how long a download takes.
+  level = calm.matches ? goal : level + (goal - level) * (goal === 1 ? .1 : .022)
+  const w = innerWidth, h = innerHeight, y = h * (1 - level), s = Math.max(0, Math.min(1, level * 10, (1 - level) * 10)), pts = []
+  for (let i = 0; i <= 36; i++) {
+    const x = i / 36 * w
+    pts.push(`${x.toFixed(1)}px ${(y + s * (20 * Math.sin(x / 150 + t / 420) + 9 * Math.sin(x / 58 - t / 260))).toFixed(1)}px`)
   }
-  $('next').style.clipPath = level > .998 ? 'none' : level < .002 ? 'inset(0 0 0 100%)' : `polygon(${pts.join(',')},100% 100%,100% 0)`
-  if (Math.abs(goal - level) > .002 || goal && goal < 1) requestAnimationFrame(wave)
-  else t0 = 0
+  $('water').style.clipPath = level > .998 ? 'none' : level < .002 ? 'inset(100% 0 0 0)' : `polygon(${pts.join(',')},100% 100%,0 100%)`
+  moving = Math.abs(goal - level) > .002 || goal > 0 && goal < 1
+  if (moving) requestAnimationFrame(rise)
 }
-function pour(to) { const idle = !t0; goal = to; if (idle) requestAnimationFrame(wave) }
+function pour(to) { goal = to; if (!moving && Math.abs(goal - level) > .001) { moving = true; requestAnimationFrame(rise) } }
 
 // ---- what is happening ----
 
 function update(v) {
   state = v.update || {}
-  const key = [state.state, state.version, v.guest, v.connected].join()
-  if (key !== known) { known = key; guest = v.guest; load().catch(() => {}) }
+  const key = [state.state === 'loading' ? 'offer' : state.state, state.version, v.connected].join()
+  guest = v.guest
+  if (key !== known) { known = key; load().catch(() => {}) }
   const busy = state.state === 'loading', offer = state.state === 'offer'
   $('update').hidden = !offer && !busy
   $('update').disabled = busy
-  $('update').textContent = state.failed ? 'Pokušaj ponovo' : 'Ažuriraj na ' + state.version
+  $('update').textContent = busy ? 'Preuzimam…' : state.failed ? 'Pokušaj ponovo' : 'Ažuriraj na ' + state.version
   $('how').textContent = state.failed ? 'Nije uspelo: ' + state.failed :
-    offer ? (state.folder ? 'Spremna je na ovom računaru.' : `Stiže sa drugog računara${v.guest ? ', ' + v.guest : ''}.`) + ' Program se sam ponovo pokrene.' :
-    busy ? '' : state.state === 'older' ? 'Imaš najnoviju verziju. Drugi računar može odavde da je preuzme.' : 'Imaš najnoviju verziju.'
-  if (busy) number('next', state.version)
-  pour(busy ? .86 : 0)
+    busy ? '' : offer ? (state.folder ? 'Spremna na ovom računaru' : 'Stiže sa drugog računara' + (guest ? `, ${guest}` : '')) :
+    state.state === 'older' ? `Imaš najnoviju verziju, a ${guest || 'drugi računar'} ima ${state.version}` : 'Imaš najnoviju verziju'
+  if (busy && goal === 0) {
+    const n = $('water').querySelector('h1'), bg = shown && ground(shown) === color.guest ? color.me : color.guest
+    n.textContent = state.version
+    n.className = isDate(state.version) ? 'date' : ''
+    $('water').style.setProperty('--bg', bg)
+    $('water').style.setProperty('--ink', ink(bg))
+  }
+  if (!ended) pour(busy ? .84 : 0)
 }
 
 $('update').onclick = async () => {
@@ -209,9 +303,11 @@ function end() {
   if (ended) return
   ended = true
   document.querySelectorAll('input, button').forEach(x => x.disabled = true)
-  if (state.state === 'loading' || leaving) {
-    $('pour').textContent = 'Pokrećem je…'
-    if (state.state === 'loading') pour(1)
+  if (state.state === 'loading') {
+    $('water').querySelector('p').textContent = 'Pokrećem…'
+    pour(1)
+    setTimeout(() => close(), 2000)
+  } else if (leaving) {
     say('Program se ponovo pokreće. Prozor će se sam otvoriti.', true)
     setTimeout(() => close(), 1700)
   } else {
@@ -233,8 +329,6 @@ async function listen() {
   } catch { }
   end()
 }
-
-addEventListener('resize', () => { for (const s of ['have', 'next']) { const t = $(s).querySelector('.number').textContent; if (t) number(s, t) } })
 
 async function start() {
   try {

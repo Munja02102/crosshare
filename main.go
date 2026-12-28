@@ -93,7 +93,21 @@ func main() {
 			log.Printf("prozor nije mogao da se otvori: %v", err)
 		}
 	}
+	mine := n.up.versions().Mine
+	pane := startPanel(func() panelState {
+		c := set.now()
+		my, _ := parseColor(c.MyColor)
+		their, _ := parseColor(c.CursorColor)
+		return panelState{live: n.live(), Name: c.name(), Version: mine, My: my, Their: their, PeerRight: n.peerRight()}
+	}, panelActions{
+		versions: func() { go show("/verzije") },
+		settings: func() { go show("/") },
+		console:  func() { go con.open() },
+		stop:     quit,
+		pause:    n.setPaused,
+	})
 	t := startTray(color, trayActions{
+		panel: pane.show,
 		console: func() {
 			if err := con.open(); err != nil {
 				log.Printf("konzola nije mogla da se otvori: %v", err)
