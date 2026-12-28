@@ -4,11 +4,15 @@ import (
 	"errors"
 	"log"
 	"runtime"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	"crosshare/internal/win"
 )
+
+// strangers counts real input during a test, when nobody should touch the mouse.
+var strangers atomic.Int32
 
 // startHooks sees all mouse and keyboard input before Windows acts on it.
 // With acceptTest, input made by the self test counts as physical.
@@ -16,6 +20,9 @@ func startHooks(a *arbiter, acceptTest bool) error {
 	ours := func(injected bool, extra uintptr) bool {
 		if acceptTest && extra == win.TestTag {
 			return true
+		}
+		if acceptTest && !injected {
+			strangers.Add(1)
 		}
 		return !injected
 	}

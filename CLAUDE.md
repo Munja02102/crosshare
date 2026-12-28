@@ -131,7 +131,7 @@ Izgled Podešavanja može da se gleda bez pokretanja programa, sa izmišljenim p
 $env:CROSSHARE_UI_PREVIEW='1'; go test -count=1 -timeout 0 -v -run TestSettingsPreview .
 ```
 
-`TestDesktop` ponekad padne na `CSChrome=wheel11`: Chrome jedan korak točkića prebroji kao dva. To nije greška programa. `CROSSHARE_UI_PREVIEW=alone` prikazuje prozor bez veze, `calm` bez fajlova i ažuriranja, a `versions` prozor Verzije. U skrivenom panelu pregledača animacije stoje, pa ga za proveru pokreta prvo prikaži.
+`TestDesktop` ponekad padne na `CSChrome=wheel11`: Chrome jedan korak točkića prebroji kao dva. To nije greška programa. Ako padnu samo slučajevi lokalne osobe (`local 5/15`), verovatno je neko dirao miš: `TestDesktop` na kraju ispiše koliko je puta to primetio, pa ga ponovi. `CROSSHARE_UI_PREVIEW=alone` prikazuje prozor bez veze, `calm` bez fajlova i ažuriranja, a `versions` prozor Verzije. U skrivenom panelu pregledača animacije stoje, pa ga za proveru pokreta prvo prikaži.
 
 Ažuriranje pravog programa se proba sa `-ldflags "-X main.build=1000"` (stariji) i `2000` (noviji).
 

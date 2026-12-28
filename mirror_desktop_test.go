@@ -83,6 +83,31 @@ func TestWindowDesktop(t *testing.T) {
 	}()
 	home := win.FrameBounds(w.hwnd)
 
+	t.Run("look here", func(t *testing.T) {
+		me.move(w.point("Edit"))
+		click(me)
+		time.Sleep(150 * time.Millisecond)
+		w.clear()
+		me.key(0xA2, false)
+		me.key(0xA4, false)
+		me.key('A', false)
+		seen := eventually(time.Second, func() bool { f := r.got(msgSee); return len(f) == 1 && f[0].body[0] == 1 && n.arb.view().see[local] })
+		me.key(0xA4, true)
+		me.key(0xA2, true)
+		me.key('A', false) // a held key goes on repeating
+		me.key('A', true)
+		if !seen {
+			t.Error("the keys did nothing")
+		}
+		if !eventually(time.Second, func() bool { f := r.got(msgSee); return len(f) == 2 && f[1].body[0] == 0 && !n.arb.view().see[local] }) {
+			t.Error("it does not end")
+		}
+		me.key('B', false)
+		me.key('B', true)
+		if !eventually(time.Second, func() bool { return w.text() == "b" }) {
+			t.Errorf("the window got %q, not only the b", w.text())
+		}
+	})
 	drag := func() {
 		at := win.Point{X: home.Left + 200, Y: home.Top + 15}
 		me.move(at)

@@ -253,6 +253,11 @@ func TestDesktop(t *testing.T) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	saveClipboard(t)
+	t.Cleanup(func() {
+		if n := strangers.Load(); n > 0 {
+			t.Logf("somebody used the real mouse or keyboard during the test, %d times, so failures may mean nothing", n)
+		}
+	})
 	startPos := win.CursorPos()
 	winA, winB := openWindow(t, "CSTestA"), openWindow(t, "CSTestB")
 
