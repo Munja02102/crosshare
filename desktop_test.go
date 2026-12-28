@@ -72,6 +72,11 @@ func testWindow(name string) {
 				clicks++
 				win.SetControlText(win.HWND(h), fmt.Sprintf("%s %d", name, clicks))
 			}
+		case 0x007B: // WM_CONTEXTMENU, from the button
+			if n := win.Menu(win.HWND(h), "Prva stavka", "Druga stavka"); n > 0 {
+				win.SetControlText(win.Child(win.HWND(h), "Edit"), fmt.Sprintf("stavka %d", n))
+			}
+			return 0
 		case win.WM_DESTROY:
 			os.Exit(0)
 		}

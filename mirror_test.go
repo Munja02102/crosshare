@@ -117,6 +117,18 @@ func (e *mirrorEnd) show(h win.HWND) uint32 {
 	return 77
 }
 
+// cpuOf is the processor time the newest helper has used.
+func cpuOf(e *mirrorEnd) time.Duration {
+	h, err := syscall.OpenProcess(0x1000, false, uint32(e.procs[len(e.procs)-1].Process.Pid))
+	if err != nil {
+		return 0
+	}
+	defer syscall.CloseHandle(h)
+	var a, b, k, u syscall.Filetime
+	syscall.GetProcessTimes(h, &a, &b, &k, &u)
+	return time.Duration(int64(k.HighDateTime)<<32+int64(k.LowDateTime)+int64(u.HighDateTime)<<32+int64(u.LowDateTime)) * 100
+}
+
 func (e *mirrorEnd) running() bool {
 	e.mirrors.mu.Lock()
 	defer e.mirrors.mu.Unlock()
@@ -156,8 +168,9 @@ func TestWindowIsShownAndComesBack(t *testing.T) {
 	if trips < 30 {
 		t.Errorf("only %d of 60 changes were shown", trips)
 	}
-	still := a.taken.Load()
-	time.Sleep(500 * time.Millisecond)
+	still, busy := a.taken.Load(), [2]time.Duration{cpuOf(a), cpuOf(b)}
+	time.Sleep(1500 * time.Millisecond)
+	t.Logf("while nothing changes the helpers use %.1f%% and %.1f%% of one core", (cpuOf(a)-busy[0]).Seconds()/1.5*100, (cpuOf(b)-busy[1]).Seconds()/1.5*100)
 	if n := a.taken.Load() - still; n > 2 {
 		t.Errorf("%d pictures travelled although nothing changed", n)
 	}

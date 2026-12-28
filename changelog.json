@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.7",
+    "paint": "guest",
+    "date": "28.12.2026.",
+    "title": "Prozor prelazi preko",
+    "items": [
+      {"kind": "novo", "text": "Uhvati prozor za naslov, gurni ga preko ivice i koristi ga na drugom računaru."},
+      {"kind": "novo", "text": "Meniji, dijalozi, tastatura i veličina prozora rade i tamo."},
+      {"kind": "novo", "text": "Dugme Vrati ili prevlačenje nazad vraća prozor na njegov računar."}
+    ]
+  },
+  {
     "version": "1.6",
     "paint": "me",
     "date": "28.12.2026.",

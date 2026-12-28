@@ -5,9 +5,10 @@ CrosShare spaja dva Windows računara koji stoje jedan pored drugog, tako da dva
 - **Dva korisnika istovremeno.** Svako ima svoj kursor i svoj prozor u kom kuca. Kursor gosta je u boji i pored njega piše ime.
 - **Zajednički clipboard.** Tekst, slike i fajlovi se kopiraju na jednom računaru, a pastuju na drugom.
 - **Prevlačenje fajlova.** Uhvati fajl, gurni ga mišem preko ivice i pusti ga na drugom računaru.
+- **Prevlačenje prozora.** Uhvati prozor za naslov, gurni ga preko ivice i radi u njemu na drugom računaru.
 - **Podešavanja u prozoru.** Prozor prikazuje oba monitora uživo: ko je gde, kolika je veza i koji fajl prelazi.
 - **Šifrovana veza.** Računari se povezuju direktno preko lokalne mreže, a poveže se samo onaj ko ima isti ključ.
-- **Jedan `.exe`, bez instalacije.** Program ne prenosi sliku ekrana, jer su monitori jedan pored drugog.
+- **Jedan `.exe`, bez instalacije.** Program nikad ne prenosi sliku celog ekrana, nego samo prozor koji sam prevučeš.
 
 ## Pokretanje
 
@@ -49,6 +50,7 @@ New-NetFirewallRule -DisplayName "CrosShare port" -Direction Inbound -Action All
 - **Ctrl+Alt+Home** vraća svakoga na svoj računar.
 - Kopirani tekst, slike i fajlovi rade u oba smera sa Ctrl+C / Ctrl+V. Clipboard je zajednički: važi ono što je poslednje kopirano, bilo ko da je kopirao.
 - Fajlove možeš i da prevučeš: uhvati ih u Exploreru, gurni miš preko ivice dok držiš dugme i pusti ih na drugom računaru. Original ostaje na svom mestu. **Esc** ili povratak preko ivice prekida prevlačenje.
+- Prozor uhvati za naslov i gurni preko ivice dok držiš dugme. Program i dalje radi na svom računaru, a drugi pokazuje njegovu živu sliku. U njoj klikćeš, kucaš, otvaraš menije i menjaš joj veličinu kao običnom prozoru. Traka na vrhu je u boji onoga čiji je prozor. Vrati ga dugmetom **Vrati** ili ga gurni nazad preko ivice.
 - Kopirani fajlovi preko 100 MB: prvi Ctrl+V pokreće preuzimanje, a posle zvučnog signala Ctrl+V ih pastuje.
 
 ## Nova verzija
@@ -88,6 +90,7 @@ Sve se čuva u `config.json` pored `crosshare.exe`. Možeš da ga menjaš i ruč
 | `name` | Tvoje ime, najviše 24 znaka. Drugi korisnik ga vidi pored tvog miša. Prazno znači ime računara. |
 | `show_names` | Da li se na ovom ekranu vidi ime gosta pored njegovog miša. |
 | `stay_in_games` | Ako je `true`, miš ne prelazi dok je igra ili video preko celog ekrana. |
+| `share_windows` | Da li prozori mogu da se prevuku na drugi računar. Podrazumevano `true`, a mora da bude uključeno na oba. |
 | `my_ghost_color` | Boja tvog kursora dok drugi korisnik koristi pravi. |
 | `edge_push_px` | Koliko piksela treba gurnuti preko ivice da miš pređe. Podrazumevano 50, a 0 znači odmah. Svaki računar ima svoje podešavanje. |
 | `auto_update` | Ako je `true`, program sam preuzima novu verziju kad niko ne koristi računar. Podrazumevano `false`. |
@@ -99,6 +102,10 @@ Sve se čuva u `config.json` pored `crosshare.exe`. Možeš da ga menjaš i ruč
 - Prozori treba da budu jedan pored drugog. Ako se preklapaju ili su preko celog ekrana, smenjivaće se napred-nazad dok oba kucaju.
 - Prevlačenje traži novu verziju na oba računara. Ako je na drugom stara, prevučeni fajlovi mu završe na clipboard-u.
 - Prevučeni fajlovi veći od `prefetch_mb` čitaju se dok se kopiraju. Explorer to podržava, ali neki programi primaju samo manje fajlove. Za njih koristi Ctrl+C i Ctrl+V.
+- Prevučen prozor ostaje i na ekranu svog računara, iza ostalih. Kad neko klikne u njegovu sliku, iskoči napred. Točkić radi i bez toga.
+- Zvuk prevučenog prozora ostaje na njegovom računaru, a zaštićen video (Netflix) je crn. Windows 10 oko takvog prozora na njegovom ekranu crta žuti okvir. Igre često neće raditi.
+- Dok gost radi na tvom računaru, tvoj prevučen prozor na njegovom može samo da se gleda.
+- Prevlačenje prozora traži verziju 1.7 na oba računara. Slika ide preko grafičke karte. Ako karta to ne ume, radi procesor, pa je opterećenje veće.
 - U program pokrenut kao administrator fajl ne može da se spusti.
 - Otvoreni meniji mogu da se zatvore kad drugi korisnik klikne ili kuca.
 - Oba korisnika u istom prozoru dele kursor za tekst.
@@ -113,5 +120,7 @@ Program je napisan u Go-u i nema spoljnih zavisnosti. Izgradnja:
 ```powershell
 go build -trimpath -ldflags "-s -w -H windowsgui" -o crosshare.exe .
 ```
+
+Sliku prozora hvata i komprimuje grafička karta (H.264), u zasebnom procesu i preko zasebne veze. Oni postoje samo dok je neki prozor prevučen, pa u mirovanju ne troše ništa.
 
 Struktura koda, testovi i pravila za rad na projektu su u [CLAUDE.md](CLAUDE.md).

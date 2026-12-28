@@ -36,6 +36,7 @@ type mirrorHelper struct {
 	outMu sync.Mutex
 	out   io.Writer
 
+	filming  sync.WaitGroup
 	mu       sync.Mutex
 	watchers map[uint32]*watcher
 	films    map[uint32]*film
@@ -70,9 +71,7 @@ func (h *mirrorHelper) gpu() (*win.GPU, error) {
 func (h *mirrorHelper) say(f frame) {
 	h.outMu.Lock()
 	defer h.outMu.Unlock()
-	if writeFrames(h.out, f) != nil {
-		os.Exit(0)
-	}
+	writeFrames(h.out, f) // if nobody listens any more, listen ends the process
 }
 
 func (h *mirrorHelper) report(o winOrder) {
@@ -115,7 +114,7 @@ func (h *mirrorHelper) listen(in io.Reader) {
 	for {
 		f, err := readFrame(in)
 		if err != nil {
-			os.Exit(0)
+			h.end()
 		}
 		if f.typ == mirOrder {
 			var o winOrder
@@ -153,6 +152,24 @@ func (h *mirrorHelper) listen(in io.Reader) {
 	}
 }
 
+// end lets every film finish before the process does. Otherwise Windows leaves
+// its yellow frame around the window for good.
+func (h *mirrorHelper) end() {
+	h.mu.Lock()
+	for id, w := range h.watchers {
+		close(w.stop)
+		delete(h.watchers, id)
+	}
+	h.mu.Unlock()
+	done := make(chan struct{})
+	go func() { h.filming.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(1500 * time.Millisecond):
+	}
+	os.Exit(0)
+}
+
 func (h *mirrorHelper) obey(o winOrder) {
 	h.mu.Lock()
 	w := h.watchers[o.ID]
@@ -161,7 +178,7 @@ func (h *mirrorHelper) obey(o winOrder) {
 		w = &watcher{h: h, id: o.ID, hwnd: win.HWND(o.Window), stop: make(chan struct{}), taken: make(chan struct{}, 8), again: make(chan struct{}, 1)}
 		w.active.Store(time.Now().UnixNano())
 		h.watchers[o.ID] = w
-		go w.film()
+		h.filming.Go(w.film)
 		go w.around()
 	case "show": // before any picture can arrive
 		h.films[o.ID] = &film{h: h, id: o.ID, packets: make(chan []byte, 16), size: make(chan [2]int32, 1), stop: make(chan struct{})}

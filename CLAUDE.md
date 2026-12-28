@@ -28,7 +28,7 @@ Worktree koristi relativne putanje, pa preimenovanje foldera projekta ne kvari g
 
 | Fajl | Sadržaj |
 |---|---|
-| `main.go` | Ulaz, argumenti `-config`, `-viewer`, `-drag`, `-restarted`, `-settings`, `-news`, `-version` i `-describe`, jedna instanca, gašenje i ponovno pokretanje posle izmene veze. |
+| `main.go` | Ulaz, argumenti `-config`, `-viewer`, `-drag`, `-mirror`, `-restarted`, `-settings`, `-news`, `-version` i `-describe`, jedna instanca, gašenje i ponovno pokretanje posle izmene veze. |
 | `node.go` | `config.json` i `node`, koji povezuje sve delove. Prijem poruka (`node.frame`) i fajlovi preko `prefetch_mb`. |
 | `settings.go`, `settings.html` | Prozor Podešavanja: lokalni HTTP server (127.0.0.1, token) i stranica u Edge prozoru. |
 | `autostart.go` | Pokretanje sa Windowsom kroz Task Scheduler (zadatak `CrosShare`). |
@@ -39,8 +39,10 @@ Worktree koristi relativne putanje, pa preimenovanje foldera projekta ne kvari g
 | `discover.go` | Pronalaženje drugog računara u mreži (UDP poziv potpisan ključem). |
 | `arbiter.go` | Srce programa: čiji je fokus, čiji je pravi kursor, redovi čekanja i prelazak preko ivice. |
 | `drag.go` | Prevlačenje fajlova: pomoćni proces (`-drag`) sa pravima Explorera, razgovor sa njim i čitanje velikih fajlova u delovima. |
+| `mirror.go` | Prevučeni prozori: ko je gde, poruke između računara, paljenje i gašenje pomoćnog procesa i treće veze. |
+| `mirror_helper.go` | Pomoćni proces (`-mirror`): snima prozore ovog računara i prikazuje one sa drugog, sa menijima, dijalozima i trakom. |
 | `hook.go` | Low-level hook za miš i tastaturu, prosleđuje unos arbiteru. |
-| `link.go` | Mreža: TLS 1.3, dve TCP veze (unos, pa clipboard i fajlovi), izbor sesije, format poruka. |
+| `link.go` | Mreža: TLS 1.3, dve TCP veze (unos, pa clipboard i fajlovi), treća za sliku prozora samo dok treba, izbor sesije, format poruka. |
 | `clipboard.go` | Praćenje i postavljanje clipboard-a. |
 | `files.go` | Ponuda, slanje i prijem fajlova, provera putanja. |
 | `overlay.go` | Kursori u boji, sa imenom ili brojem fajlova. |
@@ -48,7 +50,7 @@ Worktree koristi relativne putanje, pa preimenovanje foldera projekta ne kvari g
 | `panel.go` | Panel koji se otvara klikom na ikonu. Program ga crta sam, bez Edge-a, da bi se otvorio odmah. |
 | `canvas.go` | Crtanje oblika i teksta za panel. |
 | `console.go` | Konzola sa porukama. To je drugi proces istog programa (`-viewer`). |
-| `internal/win/` | Win32 pozivi: `win.go` (unos, fokus, prozori, hook), `desktop.go` (clipboard, slojeviti prozori), `shell.go` (ikona, meni, konzola), `ole.go` (COM za prevlačenje), `priority.go`. |
+| `internal/win/` | Win32 pozivi: `win.go` (unos, fokus, prozori, hook), `desktop.go` (clipboard, slojeviti prozori), `shell.go` (ikona, meni, konzola), `ole.go` (COM za prevlačenje), `capture.go` (hvatanje i poređenje slika na grafičkoj karti), `video.go` (H.264 i prikaz), `group.go` (koji prozori idu zajedno, meniji, pomeranje), `priority.go`. |
 | `tools/release.ps1` | Pravi gotovu verziju od grane `main` u folder `nova`. |
 | `tools/probe/` | Zaseban alat koji meri koliko brzo fokus može da se prebacuje. |
 | `docs/plan.md` | Šta je korisnik odložio, ideje, šta još nije probano na dva računara i plan za prebacivanje programa. Pročitaj ga kad korisnik pita šta je sledeće. |
@@ -58,7 +60,8 @@ Worktree koristi relativne putanje, pa preimenovanje foldera projekta ne kvari g
 | `panel_test.go` | Izgled i dugmad panela. Sa `CROSSHARE_PICTURE=<folder>` snimi slike. |
 | `autostart_test.go` | Pravi zadatak pod drugim imenom, pokreće ga i briše. |
 | `drag_test.go`, `internal/win/ole_test.go` | Testovi prevlačenja bez miša; fajlovi se daju pravom Exploreru. |
-| `desktop_test.go`, `drag_desktop_test.go`, `bench_test.go` | Test na pravom desktopu i merenje kašnjenja. **Pomeraju miš i kucaju.** |
+| `mirror_test.go`, `internal/win/video_test.go` | Slika prozora od početka do kraja, sa merenjem kašnjenja. Njihovi prozori stoje iza ostalih i ne diraju miš. |
+| `desktop_test.go`, `drag_desktop_test.go`, `mirror_desktop_test.go`, `bench_test.go` | Test na pravom desktopu i merenje kašnjenja. **Pomeraju miš i kucaju.** |
 
 ## Na šta paziti u kodu
 
@@ -70,6 +73,13 @@ Worktree koristi relativne putanje, pa preimenovanje foldera projekta ne kvari g
 - Novo polje u `config` traži: podrazumevanu vrednost u `defaultConfig`, proveru u `check`, polje u `settings.html`, red u README.md i odluku da li se primenjuje odmah (`node.apply`) ili traži ponovno pokretanje (`settings.save`).
 - Prevlačenje radi pomoćni proces, jer Windows ne pušta fajlove iz Explorera u administratorski program. Glavni proces samo pritiska i pušta dugme. Pre puštanja dugmeta `settle` čeka da prozor ispod miša prihvati fajlove, a `jiggle` pomera miš za piksel, jer Windows bez pomeranja ne nastavlja prevlačenje.
 - Pre otpuštanja dugmeta gosta koji nosi fajlove mora da se pozove `unhand`, inače fajlovi padnu gde se miš zatekne (`arbiter.release` to radi sam).
+- Sve što troši za sliku prozora (grafička karta, koder, `PreciseTimer`) živi u pomoćnom procesu `-mirror`. `mirrors.rest` gasi njega i treću vezu kad nema prozora. Glavni proces ne sme da dobije ništa što radi stalno.
+- `PreciseTimer` je obavezan dok se kodira: bez njega Intelov koder javlja gotovu sliku do 15 ms kasnije.
+- Windows ume da šalje slike 60 puta u sekundi i kad se prozor ne menja, pa ih `Capture.Same` poredi na grafičkoj karti. Na putu su najviše dve slike (`inFlight`), da se ne gomilaju.
+- Prozor van ekrana se zamrzne i ne može da se klikne, pa ga `FitOnScreen` uvek drži celog na ekranu. Sme da bude pokriven.
+- Klik u sliku ide kroz `arbiter.reach`, koji prvo proveri da je pod mišem baš taj prozor. Klik na naslov ne pomera pravi prozor, nego sliku (`arbiter.frame`).
+- Meniji i dijalozi se snimaju sa ekrana (`Grab`), jer `Windows.Graphics.Capture` odbija prozore koji ne primaju fokus. Kad ih prekriva tuđ prozor (`Popup.Covered`), ne snimaju se.
+- Adrese Go promenljivih za COM u `capture.go` i `video.go` idu kroz `ptr`, koji ih drži na mestu.
 - COM objekte u `ole.go` drži mapa `alive`. Sve iz tog fajla radi na jednoj niti koja je pozvala `OleInit`. Ako se ta nit gasi pre procesa, prvo mora `OleDone`, inače program padne.
 - Da li se program pokreće sa Windowsom zna samo Task Scheduler, a ne `config.json`. Ključ Run ne odgovara, jer ne može da pokrene program kao administrator.
 - Izgled prozora: polovine su boje korisnika, pa tekst uvek koristi `--ink-me` i `--ink-guest`, koje se računaju iz boje.
@@ -85,7 +95,7 @@ Worktree koristi relativne putanje, pa preimenovanje foldera projekta ne kvari g
 Odluke korisnika koje ne treba menjati bez pitanja:
 
 - Istovremeni rad oba korisnika je suština programa. Ne žrtvuj ga zbog jednostavnosti.
-- Nema prenosa slike ekrana.
+- Prenosi se samo slika prozora koji korisnik sam prevuče, nikad ceo ekran. Kad ništa nije prevučeno, to ne sme ništa da troši.
 - Prihvaćeno ograničenje: dok jedan drži dugme miša, drugi čeka.
 - Ništa ne ide na internet. Nove verzije stižu iz foldera `nova` i sa drugog računara.
 - Izgled treba da bude hrabar i svoj, ne obična kontrolna tabla. Drži se postojećeg jezika: velike površine u bojama korisnika, ogroman Bahnschrift, crna `#141414`, talasi i miš kao znak. Novi izgled uvek pogledaj na slici pre nego što kažeš da je gotov.
@@ -101,11 +111,12 @@ go test .
 go build -trimpath -ldflags "-s -w -H windowsgui" -o crosshare.exe .
 ```
 
-`go test .` je bezbedan dok korisnik radi. Sledeća tri **pomeraju miš i kucaju**, pa pitaj korisnika pre pokretanja i reci mu da ne dira računar:
+`go test .` je bezbedan dok korisnik radi. Sledeća četiri **pomeraju miš i kucaju**, pa pitaj korisnika pre pokretanja i reci mu da ne dira računar:
 
 ```powershell
 $env:CROSSHARE_DESKTOP_TEST='1'; go test -count=1 -v -run TestDesktop .       # oko 30 s
 $env:CROSSHARE_DESKTOP_TEST='1'; go test -count=1 -v -run TestDragDesktop .   # oko 6 s, prevlačenje fajlova
+$env:CROSSHARE_DESKTOP_TEST='1'; go test -count=1 -v -run TestWindowDesktop . # oko 10 s, prevlačenje prozora
 $env:CROSSHARE_BENCH='1'; go test -count=1 -v -run TestBench .            # oko 40 s
 ```
 
@@ -119,7 +130,7 @@ $env:CROSSHARE_UI_PREVIEW='1'; go test -count=1 -timeout 0 -v -run TestSettingsP
 
 Ažuriranje pravog programa se proba sa `-ldflags "-X main.build=1000"` (stariji) i `2000` (noviji).
 
-Pokreni testove na desktopu posle izmena u `arbiter.go`, `drag.go`, `hook.go`, `clipboard.go`, `overlay.go` ili `internal/win`. Ne koristi F1 i F2 u testovima, jer ih AutoHotkey skripta na ovom računaru pretvara u klikove.
+Pokreni testove na desktopu posle izmena u `arbiter.go`, `drag.go`, `mirror.go`, `mirror_helper.go`, `hook.go`, `clipboard.go`, `overlay.go` ili `internal/win`. Ne koristi F1 i F2 u testovima, jer ih AutoHotkey skripta na ovom računaru pretvara u klikove.
 
 Probna i stabilna verzija ne mogu da rade u isto vreme (ista instanca i isti port). Za ručnu probu korisnik prvo zaustavi stabilnu, pa iz korena pokrene kao administrator:
 
