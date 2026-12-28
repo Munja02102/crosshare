@@ -6,10 +6,13 @@ import (
 	"net/netip"
 	"path/filepath"
 	"slices"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 )
+
+var reach sync.Map // *finder → other addresses to call
 
 // callers makes finders on this computer that call each other directly, since
 // there is no network here to call out to.
@@ -33,7 +36,12 @@ func callers(t *testing.T, ctx context.Context, wanted func() bool, keys ...stri
 		to = append(to, c.LocalAddr().(*net.UDPAddr).AddrPort())
 	}
 	for _, f := range fs {
-		f.reach = func() []netip.AddrPort { return to } // itself too, as a broadcast does
+		f.reach = func() []netip.AddrPort { // itself too, as a broadcast does
+			if v, ok := reach.Load(f); ok {
+				return v.([]netip.AddrPort)
+			}
+			return to
+		}
 		go f.listen()
 		go f.callOut(ctx)
 	}
@@ -64,6 +72,23 @@ func TestComputersFindEachOther(t *testing.T) {
 	}
 }
 
+// One computer's firewall lets only answers in, so it never hears a call.
+func TestAnswerIsEnough(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	const key = "correct-key-correct-key"
+	fs := callers(t, ctx, func() bool { return true }, key, key)
+	only := fs[1].conn.LocalAddr().(*net.UDPAddr).AddrPort()
+	reach.Store(fs[1], []netip.AddrPort{only})
+	time.Sleep(100 * time.Millisecond)
+	fs[0].mu.Lock()
+	clear(fs[0].heard)
+	fs[0].mu.Unlock()
+	if !eventually(5*time.Second, func() bool { return slices.Equal(fs[0].found(), []string{"127.0.0.1:40002"}) }) {
+		t.Fatal("the answer did not come")
+	}
+}
+
 func TestFalseCallsAreIgnored(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -72,24 +97,24 @@ func TestFalseCallsAreIgnored(t *testing.T) {
 		t.Fatal(err)
 	}
 	call := func(node byte) []byte {
-		return f.sign(append(append([]byte(callPrefix), append([]byte{node}, make([]byte, 15)...)...), 0x59, 0xD8))
+		return f.sign(append(append([]byte(callPrefix), append([]byte{isCall, node}, make([]byte, 15)...)...), 0x59, 0xD8))
 	}
-	if port, ok := f.understand(call(2)); !ok || port != 23000 {
+	if kind, port, ok := f.understand(call(2)); !ok || port != 23000 || kind != isCall {
 		t.Fatal("a good call was refused", port)
 	}
-	if _, ok := f.understand(call(1)); ok {
+	if _, _, ok := f.understand(call(1)); ok {
 		t.Error("the program answers itself")
 	}
 	good := call(2)
 	for i := range good {
 		bad := slices.Clone(good)
 		bad[i] ^= 1
-		if _, ok := f.understand(bad); ok {
+		if _, _, ok := f.understand(bad); ok {
 			t.Errorf("byte %d can be changed", i)
 		}
 	}
 	for _, b := range [][]byte{nil, []byte("x"), good[:len(good)-1], append(slices.Clone(good), 0)} {
-		if _, ok := f.understand(b); ok {
+		if _, _, ok := f.understand(b); ok {
 			t.Errorf("%d bytes were accepted", len(b))
 		}
 	}

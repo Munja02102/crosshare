@@ -207,7 +207,7 @@ func TestCursorWindowIsResized(t *testing.T) {
 
 // After a restart the new copy waits until the old one has let go of the name.
 func TestNewCopyWaitsForTheOldOne(t *testing.T) {
-	name := fmt.Sprintf(`Local\CrosShareTest%d`, os.Getpid())
+	name := fmt.Sprintf(`Local\CrosShareTest%d`, time.Now().UnixNano())
 	c := exec.Command(os.Args[0])
 	c.Env = append(os.Environ(), "CROSSHARE_HOLD="+name)
 	in, _ := c.StdinPipe()

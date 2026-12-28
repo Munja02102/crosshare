@@ -15,10 +15,11 @@ Pravila:
 
 1. Menjaj fajlove samo u `dev/` i tamo komituj, u malim celinama. U korenu ne menjaj kod.
 2. U `main` spajaj tek kad korisnik kaže da je nova verzija dobra: `git merge --ff-only dev` iz korena.
-3. `crosshare.exe` u korenu zameni samo uz dogovor sa korisnikom. Dok program radi, Windows ne da da se fajl prepiše. Ne gasi program sam, nego zamoli korisnika (desni klik na ikonu, pa **Zaustavi**).
-4. Ako `dev/` ne postoji, napravi ga iz korena: `git worktree add dev dev`.
-5. `config.json` sadrži tajni ključ. Nikad ga ne komituj, ne kopiraj u odgovore i ne ispisuj `key`.
-6. Projekat nema remote. Ne postavljaj ga na internet bez izričitog zahteva. Autor komitova je lokalni (`ucenik@localhost`), pa pre prvog slanja pitaj korisnika koje ime i adresu želi.
+3. `crosshare.exe` izgradi **posle** komita. Verzija programa je vreme komita, a izgradnja sa nesačuvanim izmenama nema verziju i ne nudi se drugom računaru.
+4. `crosshare.exe` u korenu zameni samo uz dogovor sa korisnikom. Dok program radi, Windows ne da da se fajl prepiše. Ne gasi program sam, nego zamoli korisnika (desni klik na ikonu, pa **Zaustavi**).
+5. Ako `dev/` ne postoji, napravi ga iz korena: `git worktree add dev dev`.
+6. `config.json` sadrži tajni ključ. Nikad ga ne komituj, ne kopiraj u odgovore i ne ispisuj `key`.
+7. Projekat nema remote. Ne postavljaj ga na internet bez izričitog zahteva. Autor komitova je lokalni (`ucenik@localhost`), pa pre prvog slanja pitaj korisnika koje ime i adresu želi.
 
 Worktree koristi relativne putanje, pa preimenovanje foldera projekta ne kvari git.
 
@@ -26,10 +27,12 @@ Worktree koristi relativne putanje, pa preimenovanje foldera projekta ne kvari g
 
 | Fajl | Sadržaj |
 |---|---|
-| `main.go` | Ulaz, argumenti `-config`, `-viewer`, `-drag`, `-restarted` i `-settings`, jedna instanca, gašenje i ponovno pokretanje posle izmene veze. |
+| `main.go` | Ulaz, argumenti `-config`, `-viewer`, `-drag`, `-restarted`, `-settings` i `-version`, jedna instanca, gašenje i ponovno pokretanje posle izmene veze. |
 | `node.go` | `config.json` i `node`, koji povezuje sve delove. Prijem poruka (`node.frame`) i fajlovi preko `prefetch_mb`. |
 | `settings.go`, `settings.html` | Prozor Podešavanja: lokalni HTTP server (127.0.0.1, token) i stranica u Edge prozoru. |
 | `autostart.go` | Pokretanje sa Windowsom kroz Task Scheduler (zadatak `CrosShare`). |
+| `update.go` | Ažuriranje starijeg računara preko veze: ponuda, prijem, provera i zamena `.exe` fajla. |
+| `discover.go` | Pronalaženje drugog računara u mreži (UDP poziv potpisan ključem). |
 | `arbiter.go` | Srce programa: čiji je fokus, čiji je pravi kursor, redovi čekanja i prelazak preko ivice. |
 | `drag.go` | Prevlačenje fajlova: pomoćni proces (`-drag`) sa pravima Explorera, razgovor sa njim i čitanje velikih fajlova u delovima. |
 | `hook.go` | Low-level hook za miš i tastaturu, prosleđuje unos arbiteru. |
@@ -44,6 +47,7 @@ Worktree koristi relativne putanje, pa preimenovanje foldera projekta ne kvari g
 | `docs/plan.md` | Plan za prebacivanje programa na drugi računar. Pročitaj ga pre rada na tome. |
 | `link_test.go` | Testovi mreže, fajlova, podešavanja i ivice. Ne diraju miš. |
 | `settings_test.go` | Testovi podešavanja, veličine kursora i ponovnog pokretanja. Ne diraju miš. |
+| `discover_test.go`, `update_test.go` | Testovi pronalaženja, ažuriranja i pauze. Ne diraju miš. |
 | `autostart_test.go` | Pravi zadatak pod drugim imenom, pokreće ga i briše. |
 | `drag_test.go`, `internal/win/ole_test.go` | Testovi prevlačenja bez miša; fajlovi se daju pravom Exploreru. |
 | `desktop_test.go`, `drag_desktop_test.go`, `bench_test.go` | Test na pravom desktopu i merenje kašnjenja. **Pomeraju miš i kucaju.** |
@@ -53,6 +57,7 @@ Worktree koristi relativne putanje, pa preimenovanje foldera projekta ne kvari g
 - Hook nit mora da bude brza: ništa što čeka mrežu ili disk ne sme u `physical*` metode. Slanje ide kroz red (`wire.post`).
 - `arbiter.run` je jedini koji sme da poziva `deliver`, `takeFocus`, `takeCursor` i ostale metode za isporuku. Komentar „The caller holds mu“ shvati doslovno.
 - Ako se promeni format poruka u `link.go`, povećaj `protocolVersion`. Tada novi `.exe` mora na oba računara, pa to reci korisniku.
+- Poruke `msgVersion`, `msgProgramAsk` i `msgProgram`, okvir poruke, prvih 35 bajtova `hello` i polja `program` **nikad ne menjaj**. Preko njih se ažuriraju i računari sa različitim `protocolVersion` (`session.odd`).
 - Nova vrsta poruke koju stara verzija sme da preskoči (kao `msgLook`) ne traži novi `protocolVersion`, jer `node.frame` preskače nepoznate.
 - Novo polje u `config` traži: podrazumevanu vrednost u `defaultConfig`, proveru u `check`, polje u `settings.html`, red u README.md i odluku da li se primenjuje odmah (`node.apply`) ili traži ponovno pokretanje (`settings.save`).
 - Prevlačenje radi pomoćni proces, jer Windows ne pušta fajlove iz Explorera u administratorski program. Glavni proces samo pritiska i pušta dugme. Pre puštanja dugmeta `settle` čeka da prozor ispod miša prihvati fajlove, a `jiggle` pomera miš za piksel, jer Windows bez pomeranja ne nastavlja prevlačenje.
@@ -97,6 +102,8 @@ $env:CROSSHARE_UI_PREVIEW='1'; go test -count=1 -timeout 0 -v -run TestSettingsP
 ```
 
 `TestDesktop` ponekad padne na `CSChrome=wheel11`: Chrome jedan korak točkića prebroji kao dva. To nije greška programa. `CROSSHARE_UI_PREVIEW=alone` prikazuje prozor bez veze.
+
+Ažuriranje pravog programa se proba sa `-ldflags "-X main.build=1000"` (stariji) i `2000` (noviji).
 
 Pokreni testove na desktopu posle izmena u `arbiter.go`, `drag.go`, `hook.go`, `clipboard.go`, `overlay.go` ili `internal/win`. Ne koristi F1 i F2 u testovima, jer ih AutoHotkey skripta na ovom računaru pretvara u klikove.
 

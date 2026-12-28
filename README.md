@@ -13,9 +13,8 @@ CrosShare spaja dva Windows računara koji stoje jedan pored drugog, tako da dva
 
 1. Kopiraj isti `crosshare.exe` na oba računara. Na prvom ga pokreni kao administrator da napravi `config.json`, pa ga zatvori.
 2. Kopiraj taj `config.json` na drugi računar. `key` mora biti isti na oba.
-3. Pokreni program kao administrator na oba. Desni klik na ikonu pored sata, pa **Podešavanja**.
-4. Na **svakom** računaru upiši IP adresu **drugog** računara i pritisni **Poveži ponovo**.
-5. Proveri da li su polovine prozora raspoređene kao vaši monitori. Ako nisu, pritisni dugme sa dve strelice na ivici.
+3. Pokreni program kao administrator na oba. Računari se sami nađu u mreži i povežu.
+4. Desni klik na ikonu pored sata, pa **Podešavanja**. Ako polovine prozora nisu raspoređene kao vaši monitori, pritisni dugme sa dve strelice na ivici.
 
 Ikona je siva dok čeka, a u boji kad se računari povežu.
 
@@ -26,6 +25,8 @@ Oba računara i čekaju vezu i zovu drugi, na istom portu. Dovoljno je da veza p
 Program se ranije zvao CrossShare (`crossshare.exe`). Postojeći `config.json` važi i dalje, a stara i nova verzija mogu međusobno da se povežu. Windows dozvolu za mrežu pamti po imenu fajla, pa će za `crosshare.exe` možda ponovo pitati.
 
 ### Ako se ne poveže
+
+Neke mreže (na primer školske ili za goste) ne dozvoljavaju računarima da se sami nađu. Tada u **Podešavanjima** na bar jednom računaru upiši IP adresu drugog i pritisni **Poveži ponovo**. Ako ruter posle promeni tu adresu, a računari mogu da se nađu, program sam zapamti novu.
 
 Dok program radi na oba računara, proveri sa svakog (upiši IP drugog):
 
@@ -41,13 +42,20 @@ New-NetFirewallRule -DisplayName "CrosShare port" -Direction Inbound -Action All
 
 ## Korišćenje
 
-- Program radi u pozadini, sa ikonom pored sata (možda je pod strelicom `^`). Klik otvara konzolu sa porukama, a desni klik ima **Podešavanja** i **Zaustavi**.
+- Program radi u pozadini, sa ikonom pored sata (možda je pod strelicom `^`). Klik otvara konzolu sa porukama, a desni klik ima **Podešavanja**, **Pauza** i **Zaustavi**.
+- **Pauza** zaustavlja prelazak miševa u oba smera i vraća svakoga na svoj računar. Kopiranje i dalje radi. Traje dok je ne isključiš ili dok se program ne ugasi.
 - U konzoli **Ctrl+C** zaustavlja program. Zatvaranje konzole na X ga ne zaustavlja.
 - Gurni miš preko ivice da pređeš, i nazad da se vratiš. Računa se samo pomeraj kad je miš već na ivici (`edge_push_px`).
 - **Ctrl+Alt+Home** vraća svakoga na svoj računar.
 - Kopirani tekst, slike i fajlovi rade u oba smera sa Ctrl+C / Ctrl+V. Clipboard je zajednički: važi ono što je poslednje kopirano, bilo ko da je kopirao.
 - Fajlove možeš i da prevučeš: uhvati ih u Exploreru, gurni miš preko ivice dok držiš dugme i pusti ih na drugom računaru. Original ostaje na svom mestu. **Esc** ili povratak preko ivice prekida prevlačenje.
 - Kopirani fajlovi preko 100 MB: prvi Ctrl+V pokreće preuzimanje, a posle zvučnog signala Ctrl+V ih pastuje.
+
+## Nova verzija
+
+Dovoljno je da novi `crosshare.exe` staviš na jedan računar. Kad se povežu, drugi računar javi da postoji novija verzija. Tamo klikni na poruku ili u meniju ikone izaberi **Ažuriraj program**. Program preuzme novu verziju preko postojeće veze, proveri da li radi, zameni se i ponovo pokrene.
+
+Ovo radi tek kad oba računara jednom dobiju verziju koja to ume, pa prvi put program kopiraj ručno.
 
 ## Podešavanja
 
@@ -64,7 +72,8 @@ Sve se čuva u `config.json` pored `crosshare.exe`. Možeš da ga menjaš i ruč
 
 | Polje | Značenje |
 |---|---|
-| `peer` | IP drugog računara. Prazno znači da ovaj računar samo čeka vezu. |
+| `peer` | IP drugog računara. Može da ostane prazno ako je `discover` uključen. |
+| `discover` | Da li program sam traži drugi računar u mreži. Podrazumevano `true`. |
 | `port` | Isti na oba, podrazumevano 23000. |
 | `peer_side` | Gde je drugi monitor: na jednom računaru `"right"`, na drugom `"left"`. |
 | `key` | Tajni ključ, isti na oba. Ko ga ima može da upravlja računarom, pa ga ne deli. |
