@@ -255,6 +255,7 @@ func startNode(cfg config, acceptTest bool) (*node, error) {
 	n.drag = startDragger(n.carryAway, func(b []byte) { n.files.reading(b); n.link.bulk(frame{msgRead, b}) }, a.carryDone)
 	a.catch = n.drag.catch
 	a.bring = func(serial uint32) { n.link.input(frame{msgDrag, tagged(serial, nil)}) }
+	a.settle = n.drag.settle
 	a.unhand = func() { n.drag.ask(dragCancel, nil, dragStopped) }
 	n.link.onFrame = n.frame
 	n.link.onUp = func(right bool) {

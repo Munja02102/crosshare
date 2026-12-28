@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,7 +25,7 @@ func dragSource(file string) {
 	win.OleInit()
 	proc := syscall.NewCallback(func(h, m, w, l uintptr) uintptr {
 		if m == win.WM_LBUTTONDOWN {
-			win.Drag(&win.DragData{Files: []string{file}}, func() bool { return true })
+			win.Drag(&win.DragData{Files: []string{file}}, func() bool { return true }, func(bool) {})
 			return 0
 		}
 		return win.DefProc(h, m, w, l)
@@ -154,14 +155,16 @@ func TestDragDesktop(t *testing.T) {
 		eventually(time.Second, func() bool { n.arb.mu.Lock(); defer n.arb.mu.Unlock(); return !n.arb.away })
 	})
 
-	dst := filepath.Join(t.TempDir(), "CSDragFolder")
+	// A name of its own, or a window left over from a broken run would get the files.
+	name := fmt.Sprintf("CSDrag%d", time.Now().UnixNano())
+	dst := filepath.Join(t.TempDir(), name)
 	os.Mkdir(dst, 0o700)
 	exec.Command("explorer.exe", dst).Run()
-	folder := windowNamed(t, func(s string) bool { return strings.HasSuffix(s, "CSDragFolder") })
+	folder := windowNamed(t, func(s string) bool { return strings.HasSuffix(s, name) })
 	defer func() { win.Post(folder, win.WM_CLOSE, 0, 0); time.Sleep(300 * time.Millisecond) }()
 	win.SetPos(folder, ^win.HWND(0), 500, 150, 900, 600, 0x40)
 	time.Sleep(700 * time.Millisecond)
-	inside := win.Point{X: 1150, Y: 600}
+	inside := win.Point{X: 950, Y: 600} // in the list of files, left of the preview
 
 	// carry lets the remote person come over with a file in their hand.
 	carry := func(name string, content []byte) uint32 {
@@ -187,10 +190,17 @@ func TestDragDesktop(t *testing.T) {
 		return n.arb.carry != nil && n.arb.carry.started
 	}
 	arrived := func(name string, content []byte) bool {
-		return eventually(8*time.Second, func() bool {
-			got, err := os.ReadFile(filepath.Join(dst, name))
+		var got []byte
+		var err error
+		ok := eventually(5*time.Second, func() bool {
+			got, err = os.ReadFile(filepath.Join(dst, name))
 			return err == nil && bytes.Equal(got, content)
 		})
+		if !ok {
+			there, _ := filepath.Glob(filepath.Join(dst, "*"))
+			t.Logf("%s: %d of %d bytes, %v; the folder has %q", name, len(got), len(content), err, there)
+		}
+		return ok
 	}
 	settled := func(t *testing.T) {
 		t.Helper()

@@ -2,9 +2,10 @@
 
 CrosShare spaja dva Windows računara koji stoje jedan pored drugog, tako da dva korisnika mogu da rade zajedno. Svako može mišem da pređe preko ivice ekrana na drugi monitor i da tamo klikće, kuca i pastuje, **dok drugi korisnik radi na istom računaru**.
 
-- **Dva korisnika istovremeno.** Svako ima svoj kursor i svoj prozor u kom kuca. Kursor gosta je u boji.
+- **Dva korisnika istovremeno.** Svako ima svoj kursor i svoj prozor u kom kuca. Kursor gosta je u boji i pored njega piše ime.
 - **Zajednički clipboard.** Tekst, slike i fajlovi se kopiraju na jednom računaru, a pastuju na drugom.
-- **Podešavanja u prozoru.** Boje, veličina miša i veza menjaju se iz ikone pored sata.
+- **Prevlačenje fajlova.** Uhvati fajl, gurni ga mišem preko ivice i pusti ga na drugom računaru.
+- **Podešavanja u prozoru.** Prozor prikazuje oba monitora uživo: ko je gde, kolika je veza i koji fajl prelazi.
 - **Šifrovana veza.** Računari se povezuju direktno preko lokalne mreže, a poveže se samo onaj ko ima isti ključ.
 - **Jedan `.exe`, bez instalacije.** Program ne prenosi sliku ekrana, jer su monitori jedan pored drugog.
 
@@ -13,8 +14,10 @@ CrosShare spaja dva Windows računara koji stoje jedan pored drugog, tako da dva
 1. Kopiraj isti `crosshare.exe` na oba računara. Na prvom ga pokreni kao administrator da napravi `config.json`, pa ga zatvori.
 2. Kopiraj taj `config.json` na drugi računar. `key` mora biti isti na oba.
 3. Pokreni program kao administrator na oba. Desni klik na ikonu pored sata, pa **Podešavanja**.
-4. Na **svakom** računaru upiši IP adresu **drugog** računara i proveri na kojoj je strani drugi monitor (**Zameni strane**). Na jednom mora biti desno, na drugom levo.
-5. Sačuvaj. Ikona je siva dok čeka, a u boji kad se računari povežu.
+4. Na **svakom** računaru upiši IP adresu **drugog** računara i pritisni **Poveži ponovo**.
+5. Proveri da li su polovine prozora raspoređene kao vaši monitori. Ako nisu, pritisni dugme sa dve strelice na ivici.
+
+Ikona je siva dok čeka, a u boji kad se računari povežu.
 
 Oba računara i čekaju vezu i zovu drugi, na istom portu. Dovoljno je da veza prođe u jednom smeru.
 
@@ -43,13 +46,18 @@ New-NetFirewallRule -DisplayName "CrosShare port" -Direction Inbound -Action All
 - Gurni miš preko ivice da pređeš, i nazad da se vratiš. Računa se samo pomeraj kad je miš već na ivici (`edge_push_px`).
 - **Ctrl+Alt+Home** vraća svakoga na svoj računar.
 - Kopirani tekst, slike i fajlovi rade u oba smera sa Ctrl+C / Ctrl+V. Clipboard je zajednički: važi ono što je poslednje kopirano, bilo ko da je kopirao.
-- Fajlovi preko 100 MB: prvi Ctrl+V pokreće preuzimanje, a posle zvučnog signala Ctrl+V ih pastuje.
+- Fajlove možeš i da prevučeš: uhvati ih u Exploreru, gurni miš preko ivice dok držiš dugme i pusti ih na drugom računaru. Original ostaje na svom mestu. **Esc** ili povratak preko ivice prekida prevlačenje.
+- Kopirani fajlovi preko 100 MB: prvi Ctrl+V pokreće preuzimanje, a posle zvučnog signala Ctrl+V ih pastuje.
 
 ## Podešavanja
 
 Desni klik na ikonu pored sata, pa **Podešavanja**. Prozor koristi Edge, koji dolazi uz Windows, i dostupan je samo sa ovog računara dok je otvoren.
 
-Boje, veličina miša, otpor ivice i slanje fajlova važe čim ih sačuvaš. Posle izmene adrese, porta, strane ili ključa program se sam ponovo pokrene, pa se veza prekine na nekoliko sekundi.
+Svaka polovina prozora je jedan monitor, u boji miša svog korisnika. Veliki miševi u pozadini pokazuju gde je ko sada, a traka na dnu fajlove koji prelaze.
+
+- Klikni na svoje ime da ga promeniš.
+- Povuci krug na ivici da podesiš koliko jako treba gurnuti miš da pređe.
+- Izmene se čuvaju same i važe odmah. Samo adresa, port i ključ čekaju dugme **Poveži ponovo**. Posle njih, i posle zamene strana, program se sam ponovo pokrene i otvori prozor.
 
 Sve se čuva u `config.json` pored `crosshare.exe`. Možeš da ga menjaš i ručno, ali tada sam ponovo pokreni program.
 
@@ -61,14 +69,20 @@ Sve se čuva u `config.json` pored `crosshare.exe`. Možeš da ga menjaš i ruč
 | `key` | Tajni ključ, isti na oba. Ko ga ima može da upravlja računarom, pa ga ne deli. |
 | `cursor_color` | Boja kursora drugog korisnika na ovom ekranu. |
 | `cursor_size` | Veličina tvog miša na **drugom** računaru, od 20 do 160 piksela. Podrazumevano 40. Oba računara moraju da imaju verziju sa ovom opcijom. |
+| `name` | Tvoje ime, najviše 24 znaka. Drugi korisnik ga vidi pored tvog miša. Prazno znači ime računara. |
+| `show_names` | Da li se na ovom ekranu vidi ime gosta pored njegovog miša. |
+| `stay_in_games` | Ako je `true`, miš ne prelazi dok je igra ili video preko celog ekrana. |
 | `my_ghost_color` | Boja tvog kursora dok drugi korisnik koristi pravi. |
 | `edge_push_px` | Koliko piksela treba gurnuti preko ivice da miš pređe. Podrazumevano 50, a 0 znači odmah. Svaki računar ima svoje podešavanje. |
-| `prefetch_mb` | Do ove veličine se kopirani fajlovi šalju odmah. |
+| `prefetch_mb` | Do ove veličine se fajlovi šalju odmah, i kopirani i prevučeni. |
 
 ## Ograničenja
 
 - Dok jedan korisnik drži dugme miša, klikovi i kucanje drugog čekaju da ga pusti. Klikovi koji čekaju duže od 1,5 s se odbacuju, kucanje ne.
 - Prozori treba da budu jedan pored drugog. Ako se preklapaju ili su preko celog ekrana, smenjivaće se napred-nazad dok oba kucaju.
+- Prevlačenje traži novu verziju na oba računara. Ako je na drugom stara, prevučeni fajlovi mu završe na clipboard-u.
+- Prevučeni fajlovi veći od `prefetch_mb` čitaju se dok se kopiraju. Explorer to podržava, ali neki programi primaju samo manje fajlove. Za njih koristi Ctrl+C i Ctrl+V.
+- U program pokrenut kao administrator fajl ne može da se spusti.
 - Otvoreni meniji mogu da se zatvore kad drugi korisnik klikne ili kuca.
 - Oba korisnika u istom prozoru dele kursor za tekst.
 - UAC ekran, Ctrl+Alt+Del i zaključan ekran ne rade preko mreže. Igre često neće raditi istovremeno.

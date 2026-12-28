@@ -43,6 +43,7 @@ const (
 	dragCancel = 5 // stop dragging; answered with dragStopped
 	dragData   = 6 // part of a file that was asked for
 	dragFail   = 7 // no more parts will come
+	dragSettle = 8 // say dragWanted once the window under the cursor wants the files
 
 	dragFiles   = 20 // files were found
 	dragTaking  = 21
@@ -53,6 +54,7 @@ const (
 	dragDone    = 26 // the drag has ended
 	dragRead    = 27 // part of a file is needed
 	dragHello   = 28 // the helper works
+	dragWanted  = 29
 )
 
 type grabOrder struct {
@@ -207,6 +209,16 @@ func (d *dragger) take() bool {
 	return d.ask(dragTake, nil, dragTaking)
 }
 
+// settle waits until the window under the cursor has said that it wants the
+// files. Windows asks it only while the button is down, and Explorer needs a
+// moment to answer, so letting go too quickly would lose the files.
+func (d *dragger) settle() {
+	d.forget(dragWanted)
+	if d.send(dragSettle, nil) {
+		d.wait(dragWanted, 700*time.Millisecond)
+	}
+}
+
 func (d *dragger) close() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -229,7 +241,8 @@ type dragHelper struct {
 	queue []frame
 
 	taken, cancel atomic.Bool
-	order         *grabOrder // waiting for the button
+	settle        atomic.Int32 // how often the window still has to say yes
+	order         *grabOrder   // waiting for the button
 	hideAt        time.Time
 	over          bool // files are over the window now
 	reads         partReader
@@ -333,6 +346,8 @@ func (h *dragHelper) listen(in io.Reader) {
 			h.cancel.Store(true)
 			h.say(dragStopped, nil)
 			h.post(f)
+		case dragSettle:
+			h.settle.Store(2) // the first answer may be about an older place
 		case dragData:
 			h.reads.arrived(f.body)
 		case dragFail:
@@ -391,6 +406,7 @@ func (h *dragHelper) drag(o *grabOrder) {
 		d.Items = append(d.Items, win.DragItem{Path: windowsPath(it.Path), Dir: it.Dir, Size: it.Size, Mod: time.Unix(0, it.Mod),
 			Open: func() io.ReadSeeker { return h.reads.open(o.Offer, uint32(i), it.Size) }})
 	}
+	h.settle.Store(0)
 	moving := false
 	win.Drag(d, func() bool {
 		if !moving {
@@ -399,6 +415,14 @@ func (h *dragHelper) drag(o *grabOrder) {
 			h.say(dragMoving, nil)
 		}
 		return !h.cancel.Load()
+	}, func(yes bool) {
+		switch left := h.settle.Load(); {
+		case left == 0:
+		case !yes:
+			h.settle.Store(2)
+		case h.settle.Add(-1) == 0:
+			h.say(dragWanted, nil)
+		}
 	})
 	h.hide()
 	h.say(dragDone, nil)

@@ -471,31 +471,37 @@ func newStream(it DragItem) uintptr {
 
 type dropSource struct {
 	object
-	next func() bool
+	next   func() bool
+	wanted func(bool)
 }
 
 var dropSourceTable = sync.OnceValue(func() []uintptr {
 	return table(
 		func(this, escape, keys uintptr) uintptr {
+			s := Ptr[dropSource](this)
 			switch {
-			case !Ptr[dropSource](this).next() || uint32(escape) != 0:
+			case !s.next() || uint32(escape) != 0:
 				return doCancel
 			case keys&1 == 0: // the left button is up
 				return doDrop
 			}
 			return 0
 		},
-		func(this, effect uintptr) uintptr { return useCursors })
+		func(this, effect uintptr) uintptr {
+			Ptr[dropSource](this).wanted(uint32(effect)&^0x80000000 != 0) // that bit is for scrolling
+			return useCursors
+		})
 })
 
 // Drag carries the data under the cursor until the left button is let go. The
 // button must be down, pressed on a window of this thread. next runs all the
-// time and stops the drag by returning false. Drag reports whether some
-// program took the data; it may still be copying then.
-func Drag(d *DragData, next func() bool) bool {
+// time and stops the drag by returning false. wanted hears whether the window
+// under the cursor would take the data. Drag reports whether some program took
+// it; that program may still be copying then.
+func Drag(d *DragData, next func() bool, wanted func(bool)) bool {
 	data := d.init()
 	defer releaseObject(data)
-	src := &dropSource{next: next}
+	src := &dropSource{next: next, wanted: wanted}
 	source := initObject(&src.object, src, dropSourceTable(), iidDropSource)
 	defer releaseObject(source)
 	var effect uint32

@@ -118,6 +118,7 @@ type arbiter struct {
 	catch  func(win.Point) // looks for files being dragged under the cursor
 	bring  func(uint32)    // tells the other computer that the local person carries files
 	unhand func()          // ends the drag of the remote person's files without dropping them
+	settle func()          // waits until the window under the cursor wants those files
 	swaps  int             // focus changes, for tests and logs
 }
 
@@ -131,7 +132,7 @@ func newArbiter(peerRight bool) *arbiter {
 	nop := func(float64) {}
 	a.send, a.enter, a.leave = func(event) {}, nop, nop
 	a.recall, a.redraw, a.paste = func() {}, func() {}, func() {}
-	a.catch, a.bring, a.unhand = func(win.Point) {}, func(uint32) {}, func() {}
+	a.catch, a.bring, a.unhand, a.settle = func(win.Point) {}, func(uint32) {}, func() {}, func() {}
 	return a
 }
 
@@ -737,13 +738,16 @@ func (a *arbiter) deliverButton(u user, e event) {
 		a.mu.Unlock()
 		if live {
 			a.moveReal(e.pt)
+			carrying := u == remote && c != nil && c.started
+			if carrying {
+				settled := make(chan struct{})
+				go func() { a.settle(); close(settled) }()
+				a.jiggle(e.pt, settled, time.Second)
+			}
 			win.Send(buttonInput(e.button, false))
-			if u == remote && c != nil && c.started {
+			if carrying {
 				// The cursor must stay until the files have been dropped under it.
-				select {
-				case <-c.done:
-				case <-time.After(300 * time.Millisecond):
-				}
+				a.jiggle(e.pt, c.done, 800*time.Millisecond)
 			}
 		}
 		return
@@ -779,13 +783,16 @@ func (a *arbiter) deliverGrab(e event) {
 		return
 	}
 	a.moveReal(e.pt)
+	moving := make(chan struct{})
 	ok = c.drag(e.pt, func() {
 		a.mu.Lock()
 		a.p[remote].buttons |= 1
 		c.started = true
 		a.mu.Unlock()
 		win.Send(buttonInput(0, true))
+		go a.jiggle(e.pt, moving, time.Second)
 	})
+	close(moving)
 	if !ok {
 		log.Print("prevlačenje fajlova nije uspelo, probaj Ctrl+C i Ctrl+V")
 		a.endCarry()
@@ -793,10 +800,21 @@ func (a *arbiter) deliverGrab(e event) {
 	}
 	// A small movement shows the files to the window under the cursor, in case
 	// the person has let go already.
-	win.Send(win.MoveTo(win.Point{X: e.pt.X - 1, Y: e.pt.Y}, win.Tag))
-	time.Sleep(20 * time.Millisecond)
-	win.Send(win.MoveTo(e.pt, win.Tag))
-	time.Sleep(20 * time.Millisecond)
+	a.jiggle(e.pt, nil, 50*time.Millisecond)
+}
+
+// jiggle moves the cursor back and forth by one pixel, because a drag only goes
+// on when the mouse moves. It ends at pt, when done is closed or time is up.
+func (a *arbiter) jiggle(pt win.Point, done <-chan struct{}, limit time.Duration) {
+	for i, end := int32(1), time.Now().Add(limit); time.Now().Before(end); i++ {
+		win.Send(win.MoveTo(win.Point{X: pt.X - i%2, Y: pt.Y}, win.Tag))
+		select {
+		case <-done:
+			end = time.Time{}
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	win.Send(win.MoveTo(pt, win.Tag))
 }
 
 // endCarry gives up the files without dropping them anywhere.
