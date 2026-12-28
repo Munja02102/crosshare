@@ -1,5 +1,6 @@
 # Sadrži tajni ključ i IP adresu, nikad ne ide u git.
 config.json
+config.json.tmp
 
 # Izgrađeni program
 *.exe

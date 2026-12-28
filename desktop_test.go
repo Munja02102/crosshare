@@ -29,6 +29,10 @@ func TestMain(m *testing.M) {
 		burn()
 		return
 	}
+	if n := os.Getenv("CROSSHARE_HOLD"); n != "" {
+		hold(n)
+		return
+	}
 	win.DPIAware()
 	if n := os.Getenv("CROSSHARE_TEST_WINDOW"); n != "" {
 		runtime.LockOSThread()
@@ -424,7 +428,7 @@ func TestDesktop(t *testing.T) {
 		os.WriteFile(src, []byte("tek na paste"), 0o600)
 		dst := filepath.Join(t.TempDir(), "CSTestFolder")
 		os.Mkdir(dst, 0o700)
-		n.cfg.PrefetchMB = -1 // nothing may travel before the paste
+		n.prefetch.Store(-1) // nothing may travel before the paste
 		remoteFiles := newTransfers(t.TempDir(), r.l.bulk)
 		remoteFiles.nextID = 100
 		fetches := len(r.got(msgFetch))

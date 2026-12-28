@@ -1,0 +1,269 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"crosshare/internal/win"
+)
+
+type settingsWindow struct {
+	t           *testing.T
+	base, token string
+}
+
+func (w settingsWindow) do(method, path, body string, change func(*http.Request)) (int, string) {
+	w.t.Helper()
+	r, _ := http.NewRequest(method, w.base+path, strings.NewReader(body))
+	r.Header.Set("X-Token", w.token)
+	if change != nil {
+		change(r)
+	}
+	a, err := http.DefaultClient.Do(r)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	defer a.Body.Close()
+	b, _ := io.ReadAll(a.Body)
+	return a.StatusCode, string(b)
+}
+
+func testSettings(t *testing.T) (s *settings, open func() settingsWindow, applied chan config, restarts chan bool) {
+	c := defaultConfig()
+	c.Key = "settings-test-key-123"
+	applied, restarts = make(chan config, 5), make(chan bool, 5)
+	s = &settings{path: filepath.Join(t.TempDir(), "config.json"), cfg: c,
+		connected: func() bool { return true }, apply: func(c config) { applied <- c }, restart: func() { restarts <- true }}
+	if err := c.write(s.path); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.close)
+	return s, func() settingsWindow {
+		var w settingsWindow
+		s.launch = func(url string) error {
+			base, token, _ := strings.Cut(url, "/#")
+			w = settingsWindow{t, base, token}
+			return nil
+		}
+		if err := s.open(); err != nil {
+			t.Fatal(err)
+		}
+		return w
+	}, applied, restarts
+}
+
+func TestSettingsAreSavedAndApplied(t *testing.T) {
+	s, open, applied, restarts := testSettings(t)
+	w := open()
+	if code, body := w.do("GET", "/state", "", nil); code != 200 || !strings.Contains(body, `"cursor_size":40`) {
+		t.Fatal(code, body)
+	}
+	code, body := w.do("POST", "/save", `{"cursor_size":90,"cursor_color":"#00FF88","edge_push_px":0}`, nil)
+	if code != 200 || !strings.Contains(body, `"restart":false`) {
+		t.Fatal(code, body)
+	}
+	c := <-applied
+	if c.CursorSize != 90 || c.CursorColor != "#00FF88" || c.EdgePush != 0 || c.Key != "settings-test-key-123" {
+		t.Fatalf("applied %+v", c)
+	}
+	if again, err := readConfig(s.path); err != nil || again != c {
+		t.Fatalf("the file holds %+v, %v", again, err)
+	}
+	if code, body = w.do("POST", "/save", `{"peer":" 192.168.1.7 "}`, nil); code != 200 || !strings.Contains(body, `"restart":true`) {
+		t.Fatal(code, body)
+	}
+	select {
+	case <-restarts:
+	case <-time.After(3 * time.Second):
+		t.Fatal("a new address needs a restart")
+	}
+	if again, _ := readConfig(s.path); again.Peer != "192.168.1.7" || again.CursorSize != 90 || len(applied) != 0 {
+		t.Fatalf("the file holds %+v", again)
+	}
+}
+
+func TestWrongSettingsAreRefused(t *testing.T) {
+	s, open, applied, _ := testSettings(t)
+	w := open()
+	before, _ := os.ReadFile(s.path)
+	for _, body := range []string{`{"cursor_size":5}`, `{"cursor_color":"red"}`, `{"key":"short"}`, `{"peer_side":"up"}`, `{"port":0}`, `{"prefetch_mb":-1}`,
+		`{"peer":"http://a"}`, `{"cursor_size":"big"}`, `nonsense`} {
+		if code, a := w.do("POST", "/save", body, nil); code != 400 || !strings.Contains(a, `"error":"`) {
+			t.Errorf("%s: %d %s", body, code, a)
+		}
+	}
+	if after, _ := os.ReadFile(s.path); !bytes.Equal(before, after) || len(applied) != 0 {
+		t.Error("wrong settings were saved")
+	}
+}
+
+func TestSettingsAreOnlyForTheirWindow(t *testing.T) {
+	_, open, _, _ := testSettings(t)
+	w := open()
+	for name, change := range map[string]func(*http.Request){
+		"no token":       func(r *http.Request) { r.Header.Del("X-Token") },
+		"wrong token":    func(r *http.Request) { r.Header.Set("X-Token", "x") },
+		"another domain": func(r *http.Request) { r.Host = "evil.example" },
+	} {
+		for _, p := range [][2]string{{"GET", "/state"}, {"GET", "/alive"}, {"POST", "/save"}} {
+			if code, body := w.do(p[0], p[1], "{}", change); code != 403 || strings.Contains(body, "key") {
+				t.Errorf("%s got %d from %s", name, code, p[1])
+			}
+		}
+	}
+	if code, body := w.do("GET", "/", "", func(r *http.Request) { r.Header.Del("X-Token") }); code != 200 || strings.Contains(body, "settings-test-key") {
+		t.Error("the page itself", code)
+	}
+	// A second window takes over from the first one.
+	r, _ := http.NewRequest("GET", w.base+"/alive", nil)
+	r.Header.Set("X-Token", w.token)
+	a, err := http.DefaultClient.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Body.Close()
+	lines := bufio.NewReader(a.Body)
+	if l, err := lines.ReadString('\n'); err != nil || strings.TrimSpace(l) != `{"connected":true}` {
+		t.Fatal(l, err)
+	}
+	second := open()
+	if _, err := lines.ReadString('\n'); err == nil {
+		t.Error("the old window is still served")
+	}
+	if code, _ := second.do("GET", "/state", "", nil); code != 200 {
+		t.Error("the new window got", code)
+	}
+}
+
+func TestOldConfigGetsTheUsualSize(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "config.json")
+	os.WriteFile(p, []byte(`{"peer":"10.0.0.2","port":23000,"peer_side":"left","key":"0123456789abcdef","cursor_color":"#ff5a1f","my_ghost_color":"#2f9bff","prefetch_mb":100}`), 0o600)
+	if c, created, err := loadConfig(p); err != nil || created || c.CursorSize != 40 || c.EdgePush != 50 {
+		t.Fatal(c, created, err)
+	}
+}
+
+func TestCursorScales(t *testing.T) {
+	for _, size := range []int{minCursorSize, arrowSize, maxCursorSize} {
+		b := arrow([3]byte{255, 0, 0}, size)
+		if len(b) != size*size*4 {
+			t.Fatalf("size %d has %d bytes", size, len(b))
+		}
+		lowest := 0
+		for i := 3; i < len(b); i += 4 {
+			if b[i] != 0 {
+				lowest = i / 4 / size
+			}
+		}
+		if part := float64(lowest) / float64(size); part < .8 || part > .95 {
+			t.Errorf("size %d is filled down to %.2f", size, part)
+		}
+	}
+}
+
+// The size chosen on one computer reaches the program on the other one.
+func TestCursorSizeTravels(t *testing.T) {
+	n := &node{over: &overlay{}}
+	for sent, want := range map[string]int32{"\x00\x50": 80, "\xff\xff": maxCursorSize, "\x00\x00": minCursorSize, "\x01": minCursorSize} {
+		if len(sent) < 2 {
+			n.over.look.remoteSize = want // too short, must change nothing
+		}
+		n.frame(frame{msgLook, []byte(sent)})
+		if got := n.over.look.remoteSize; got != want {
+			t.Errorf("%q gave %d, not %d", sent, got, want)
+		}
+	}
+}
+
+// The cursor's window, hidden here, really changes its size.
+func TestCursorWindowIsResized(t *testing.T) {
+	o := startOverlay(newArbiter(true), [3]byte{255, 0, 0}, [3]byte{0, 0, 255})
+	for _, size := range []int32{arrowSize, maxCursorSize, minCursorSize} {
+		o.change(func(k *look) { k.remoteSize = size })
+		var r win.Rect
+		if !eventually(2*time.Second, func() bool {
+			r = win.WindowRect(o.hwnd)
+			return r.Right-r.Left == size && r.Bottom-r.Top == size
+		}) {
+			t.Fatalf("size %d gave the window %+v", size, r)
+		}
+	}
+}
+
+// After a restart the new copy waits until the old one has let go of the name.
+func TestNewCopyWaitsForTheOldOne(t *testing.T) {
+	name := fmt.Sprintf(`Local\CrosShareTest%d`, os.Getpid())
+	c := exec.Command(os.Args[0])
+	c.Env = append(os.Environ(), "CROSSHARE_HOLD="+name)
+	in, _ := c.StdinPipe()
+	out, _ := c.StdoutPipe()
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer c.Process.Kill()
+	out.Read(make([]byte, 1)) // it has the name
+	if win.SingleInstance(name) || onlyInstance(name, false) {
+		t.Fatal("two copies at once")
+	}
+	time.AfterFunc(300*time.Millisecond, func() { in.Close(); c.Wait() })
+	if !onlyInstance(name, true) {
+		t.Fatal("the name was never free")
+	}
+}
+
+// hold is the other copy for the test above.
+func hold(name string) {
+	win.SingleInstance(name)
+	os.Stdout.WriteString("x")
+	io.Copy(io.Discard, os.Stdin)
+}
+
+// TestSettingsPreview serves the settings window with made-up values, to look at
+// it without running the program. CROSSHARE_UI_PREVIEW=1 prints the address,
+// CROSSHARE_UI_PREVIEW=window opens the real window. It ends when the window is closed.
+func TestSettingsPreview(t *testing.T) {
+	how := os.Getenv("CROSSHARE_UI_PREVIEW")
+	if how == "" {
+		t.Skip("set CROSSHARE_UI_PREVIEW=1 to run")
+	}
+	s, _, applied, restarts := testSettings(t)
+	start := time.Now()
+	s.connected = func() bool { return time.Since(start)/(20*time.Second)%2 == 0 }
+	var addr string
+	s.launch = func(url string) error {
+		addr = strings.TrimPrefix(url[:strings.Index(url, "/#")], "http://")
+		if how == "window" {
+			return openPage(url)
+		}
+		fmt.Println("PREVIEW", url)
+		return nil
+	}
+	if err := s.open(); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		select {
+		case c := <-applied:
+			fmt.Printf("applied %+v\n", c)
+		case <-restarts:
+			fmt.Println("restart")
+			return
+		case <-time.After(time.Second):
+			c, err := net.Dial("tcp", addr)
+			if err != nil {
+				return
+			}
+			c.Close()
+		}
+	}
+}

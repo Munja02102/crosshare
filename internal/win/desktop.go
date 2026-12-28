@@ -86,8 +86,12 @@ func className(h HWND) string {
 
 // SingleInstance returns false if another copy already holds the name.
 func SingleInstance(name string) bool {
-	_, _, err := pCreateMutex.Call(0, 0, uintptr(unsafe.Pointer(utf16(name))))
-	return err != syscall.Errno(183)
+	h, _, err := pCreateMutex.Call(0, 0, uintptr(unsafe.Pointer(utf16(name))))
+	if err == syscall.Errno(183) {
+		syscall.CloseHandle(syscall.Handle(h)) // or the name would outlive the other copy
+		return false
+	}
+	return true
 }
 
 // SetLayered gives a layered window a premultiplied BGRA picture.

@@ -20,14 +20,15 @@ Pravila:
 5. `config.json` sadrži tajni ključ. Nikad ga ne komituj, ne kopiraj u odgovore i ne ispisuj `key`.
 6. Projekat nema remote. Ne postavljaj ga na internet bez izričitog zahteva. Autor komitova je lokalni (`ucenik@localhost`), pa pre prvog slanja pitaj korisnika koje ime i adresu želi.
 
-Folder projekta se i dalje zove `CrossShare`. Worktree koristi relativne putanje, pa preimenovanje foldera ne kvari git.
+Worktree koristi relativne putanje, pa preimenovanje foldera projekta ne kvari git.
 
 ## Struktura
 
 | Fajl | Sadržaj |
 |---|---|
-| `main.go` | Ulaz, argumenti `-config` i `-viewer`, jedna instanca, gašenje. |
+| `main.go` | Ulaz, argumenti `-config`, `-viewer` i `-restarted`, jedna instanca, gašenje i ponovno pokretanje posle izmene veze. |
 | `node.go` | `config.json` i `node`, koji povezuje sve delove. Prijem poruka (`node.frame`) i fajlovi preko `prefetch_mb`. |
+| `settings.go`, `settings.html` | Prozor Podešavanja: lokalni HTTP server (127.0.0.1, token) i stranica u Edge prozoru. |
 | `arbiter.go` | Srce programa: čiji je fokus, čiji je pravi kursor, redovi čekanja i prelazak preko ivice. |
 | `hook.go` | Low-level hook za miš i tastaturu, prosleđuje unos arbiteru. |
 | `link.go` | Mreža: TLS 1.3, dve TCP veze (unos, pa clipboard i fajlovi), izbor sesije, format poruka. |
@@ -38,7 +39,9 @@ Folder projekta se i dalje zove `CrossShare`. Worktree koristi relativne putanje
 | `console.go` | Konzola sa porukama. To je drugi proces istog programa (`-viewer`). |
 | `internal/win/` | Win32 pozivi: `win.go` (unos, fokus, prozori, hook), `desktop.go` (clipboard, slojeviti prozori), `shell.go` (ikona, meni, konzola), `priority.go`. |
 | `tools/probe/` | Zaseban alat koji meri koliko brzo fokus može da se prebacuje. |
+| `docs/plan.md` | Plan za prevlačenje fajlova i prebacivanje programa. Pročitaj ga pre rada na tome. |
 | `link_test.go` | Testovi mreže, fajlova, podešavanja i ivice. Ne diraju miš. |
+| `settings_test.go` | Testovi podešavanja, veličine kursora i ponovnog pokretanja. Ne diraju miš. |
 | `desktop_test.go`, `bench_test.go` | Test na pravom desktopu i merenje kašnjenja. **Pomeraju miš i kucaju.** |
 
 ## Na šta paziti u kodu
@@ -46,6 +49,9 @@ Folder projekta se i dalje zove `CrossShare`. Worktree koristi relativne putanje
 - Hook nit mora da bude brza: ništa što čeka mrežu ili disk ne sme u `physical*` metode. Slanje ide kroz red (`wire.post`).
 - `arbiter.run` je jedini koji sme da poziva `deliver`, `takeFocus`, `takeCursor` i ostale metode za isporuku. Komentar „The caller holds mu“ shvati doslovno.
 - Ako se promeni format poruka u `link.go`, povećaj `protocolVersion`. Tada novi `.exe` mora na oba računara, pa to reci korisniku.
+- Nova vrsta poruke koju stara verzija sme da preskoči (kao `msgLook`) ne traži novi `protocolVersion`, jer `node.frame` preskače nepoznate.
+- Novo polje u `config` traži: podrazumevanu vrednost u `defaultConfig`, proveru u `check`, polje u `settings.html`, red u README.md i odluku da li se primenjuje odmah (`node.apply`) ili traži ponovno pokretanje (`settings.save`).
+- Stranica podešavanja ne učitava ništa sa interneta. Zahtevi bez tokena ili sa drugim `Host` moraju da budu odbijeni.
 - Tekst `"crossshare identity v1"` u `link.go` namerno ima staro ime. Ako se promeni, verzije sa istim ključem odbijaju jedna drugu.
 - Bez novih zavisnosti: Win32 pozivi se dodaju u `internal/win`.
 - Komentari u kodu su na engleskom, a poruke korisniku na srpskom (latinica).
@@ -70,11 +76,17 @@ go build -trimpath -ldflags "-s -w -H windowsgui" -o crosshare.exe .
 `go test .` je bezbedan dok korisnik radi. Sledeća dva **pomeraju miš i kucaju**, pa pitaj korisnika pre pokretanja i reci mu da ne dira računar:
 
 ```powershell
-$env:CROSSHARE_DESKTOP_TEST='1'; go test -v -run TestDesktop .   # oko 30 s
-$env:CROSSHARE_BENCH='1'; go test -v -run TestBench .            # oko 40 s
+$env:CROSSHARE_DESKTOP_TEST='1'; go test -count=1 -v -run TestDesktop .   # oko 30 s
+$env:CROSSHARE_BENCH='1'; go test -count=1 -v -run TestBench .            # oko 40 s
 ```
 
-Pokreni test na desktopu posle izmena u `arbiter.go`, `hook.go`, `clipboard.go` ili `internal/win`. Ne koristi F1 i F2 u testovima, jer ih AutoHotkey skripta na ovom računaru pretvara u klikove.
+Izgled Podešavanja može da se gleda bez pokretanja programa, sa izmišljenim podacima. Ispiše adresu, a završi se oko minut pošto se stranica zatvori:
+
+```powershell
+$env:CROSSHARE_UI_PREVIEW='1'; go test -count=1 -timeout 0 -v -run TestSettingsPreview .
+```
+
+Pokreni test na desktopu posle izmena u `arbiter.go`, `hook.go`, `clipboard.go`, `overlay.go` ili `internal/win`. Ne koristi F1 i F2 u testovima, jer ih AutoHotkey skripta na ovom računaru pretvara u klikove.
 
 Probna i stabilna verzija ne mogu da rade u isto vreme (ista instanca i isti port). Za ručnu probu korisnik prvo zaustavi stabilnu, pa iz korena pokrene kao administrator:
 

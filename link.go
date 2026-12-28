@@ -37,6 +37,7 @@ const (
 	msgEnter = 3 // the sender's person crosses to this computer
 	msgLeave = 4 // your person comes back to you
 	msgExit  = 5 // the sender's person went home by hotkey
+	msgLook  = 6 // how large the sender's person wants their cursor here; older versions ignore it
 
 	msgClip  = 10
 	msgOffer = 11

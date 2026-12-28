@@ -19,17 +19,19 @@ const (
 type tray struct {
 	icon      win.Tray
 	connected atomic.Bool
+	on        atomic.Uintptr // the coloured icon
 }
 
-func startTray(color [3]byte, open, stop func()) *tray {
+func startTray(color [3]byte, open, settings, stop func()) *tray {
 	t := &tray{}
+	t.on.Store(trayIcon(color))
 	ready := make(chan struct{})
 	go func() {
 		runtime.LockOSThread()
-		on, off := trayIcon(color), trayIcon([3]byte{0x8a, 0x8a, 0x8a})
+		off := trayIcon([3]byte{0x8a, 0x8a, 0x8a})
 		look := func() (uintptr, string) {
 			if t.connected.Load() {
-				return on, "CrosShare: povezano"
+				return t.on.Load(), "CrosShare: povezano"
 			}
 			return off, "CrosShare: čekam drugi računar"
 		}
@@ -41,10 +43,12 @@ func startTray(color [3]byte, open, stop func()) *tray {
 				case win.WM_LBUTTONUP:
 					open()
 				case win.WM_RBUTTONUP:
-					switch win.Menu(win.HWND(h), "&Prikaži konzolu", "&Zaustavi") {
+					switch win.Menu(win.HWND(h), "&Prikaži konzolu", "Po&dešavanja", "&Zaustavi") {
 					case 1:
 						open()
 					case 2:
+						settings()
+					case 3:
 						stop()
 					}
 				}
@@ -66,7 +70,7 @@ func startTray(color [3]byte, open, stop func()) *tray {
 		win.AllowMessage(h, msgTray)
 		win.AllowMessage(h, restarted)
 		icon, tip := look()
-		t.icon.Add(icon, tip, "Radi u pozadini. Klik na ikonu otvara konzolu, desni klik je za zaustavljanje.")
+		t.icon.Add(icon, tip, "Radi u pozadini. Klik na ikonu otvara konzolu, desni klik podešavanja.")
 		close(ready)
 		win.Loop()
 	}()
@@ -79,10 +83,15 @@ func (t *tray) setConnected(on bool) {
 	win.Post(t.icon.Hwnd, msgRefresh, 0, 0)
 }
 
+func (t *tray) setColor(color [3]byte) {
+	t.on.Store(trayIcon(color))
+	win.Post(t.icon.Hwnd, msgRefresh, 0, 0)
+}
+
 // trayIcon is a white cursor on a coloured square with round corners.
 func trayIcon(color [3]byte) uintptr {
 	const n, radius, right, down = arrowSize, 8, 9, 2
-	white := arrow([3]byte{255, 255, 255})
+	white := arrow([3]byte{255, 255, 255}, arrowSize)
 	dst := make([]byte, n*n*4)
 	for y := range n {
 		for x := range n {

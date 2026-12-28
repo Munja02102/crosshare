@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="sr-Latn" translate="no">
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width">
+<title>CrosShare: Podešavanja</title>
+<style>
+/* Two islands on a sea chart. Each computer is a sheet of the chart, printed in
+   the colour that its person's cursor has, so picking a colour repaints it. */
+:root {
+  color-scheme: dark;
+  --guest: #ff5a1f;
+  --mine: #2f9bff;
+  --sea: #0c1a18;
+  --deep: #081211;
+  --shelf: #13272a;
+  --line: #2b4743;
+  --paper: #eef0dc;
+  --dim: #a3b8ab;
+  --bad: #ffb4a2;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh; display: flex; flex-direction: column;
+  background: var(--sea); color: var(--paper);
+  font: 15px/1.45 "Segoe UI", sans-serif;
+}
+h1, h2, .num { font-family: Bahnschrift, "Segoe UI", sans-serif; }
+h1 { margin: 0; font-size: 30px; font-weight: 600; font-stretch: 75%; }
+h2 { margin: 0 0 14px; font-size: 21px; font-weight: 500; font-stretch: 80%; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 28px 12px; }
+#status { display: flex; align-items: center; gap: 9px; color: var(--dim); }
+#status i { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--dim); }
+#status.on { color: var(--paper); }
+#status.on i { border-color: var(--guest); background: var(--guest); }
+
+/* ---- the chart ---- */
+#chart { position: relative; background: var(--deep); border-block: 1px solid var(--line); }
+#chart svg { display: block; width: 100%; height: clamp(170px, 21vw, 220px); }
+.sheet { transition: fill .5s; }
+.isle { transition: transform .7s cubic-bezier(.6, 0, .2, 1); }
+.isle path { fill: none; stroke-width: 1.5; }
+.isle .top { stroke-width: 0; }
+.mine path { stroke: color-mix(in oklab, var(--mine) 70%, var(--paper)); }
+.guest path { stroke: color-mix(in oklab, var(--guest) 70%, var(--paper)); }
+.mine .top { fill: var(--mine); }
+.guest .top { fill: var(--guest); }
+#tide { fill: none; stroke: var(--paper); stroke-width: 2.5; }
+#chart text { fill: var(--paper); font: 500 19px Bahnschrift, "Segoe UI", sans-serif; font-stretch: 80%; text-anchor: middle; paint-order: stroke; stroke: var(--deep); stroke-width: 5px; }
+.arrow { stroke: #fff; stroke-width: 3.2; stroke-linejoin: round; paint-order: stroke; }
+#swap { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); }
+
+/* ---- the form ---- */
+form { display: contents; }
+main { flex: 1; display: grid; grid-template-columns: 1.25fr 1fr 1fr; }
+section { padding: 22px 28px 26px; min-width: 0; }
+section + section { border-left: 1px solid var(--line); }
+.field { margin-bottom: 18px; }
+label, .label { display: block; margin-bottom: 6px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: end; }
+.hint { margin: 6px 0 0; color: var(--dim); font-size: 13px; }
+.row { display: flex; align-items: center; gap: 10px; }
+input:not([type=range], [type=color]) {
+  width: 100%; min-width: 0; height: 38px; padding: 0 11px;
+  background: var(--deep); color: var(--paper);
+  border: 1px solid #55746d; border-radius: 3px 13px 3px 13px;
+  font: 15px Consolas, monospace;
+}
+input.short { width: 88px !important; flex: none; }
+input[type=color] {
+  flex: none; width: 58px; height: 38px; padding: 0; cursor: pointer;
+  border: 2px solid var(--paper); border-radius: 60% 40% 55% 45% / 50% 60% 40% 50%; background: none; overflow: hidden;
+}
+input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+input[type=color]::-webkit-color-swatch { border: 0; }
+input[type=range] { flex: 1; min-width: 0; height: 26px; margin: 0; background: none; appearance: none; cursor: pointer; }
+input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--paper) var(--at, 0%), var(--line) var(--at, 0%)); }
+input[type=range]::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; margin-top: -7px; background: var(--paper); border-radius: 50% 0 50% 50%; transform: rotate(-45deg); }
+input:user-invalid, input.wrong { border-color: var(--bad); }
+button {
+  height: 38px; padding: 0 18px; cursor: pointer; white-space: nowrap;
+  background: var(--shelf); color: var(--paper); border: 1px solid #55746d; border-radius: 13px 3px 13px 3px;
+  font: 500 15px "Segoe UI", sans-serif;
+}
+button:hover:not(:disabled) { border-color: var(--paper); }
+button.main { background: var(--paper); color: var(--deep); border-color: var(--paper); }
+button.main:hover:not(:disabled) { background: #fff; }
+button:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
+#size-view { display: flex; align-items: flex-start; gap: 22px; margin-bottom: 0; padding: 10px 14px; overflow: hidden; background: var(--shelf); border-radius: 3px 28px 3px 28px; }
+#size-view div { display: flex; flex-direction: column; gap: 6px; color: var(--dim); font-size: 13px; }
+#size-view svg { display: block; }
+
+footer { position: sticky; bottom: 0; display: flex; align-items: center; gap: 12px; padding: 13px 28px; background: var(--deep); border-top: 1px solid var(--line); }
+#note { flex: 1; min-width: 0; color: var(--dim); }
+#note.bad { color: var(--bad); }
+@media (max-width: 860px) {
+  main { grid-template-columns: 1fr; }
+  section + section { border-left: 0; border-top: 1px solid var(--line); }
+  footer { flex-wrap: wrap; }
+  #note { flex-basis: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<header>
+  <h1>Podešavanja</h1>
+  <div id="status" role="status"><i></i><span>Učitavam…</span></div>
+</header>
+
+<div id="chart">
+  <svg viewBox="0 25 1000 220" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <path id="sheet-l" class="sheet"/><path id="sheet-r" class="sheet"/>
+    <g id="isle-mine" class="isle mine"></g>
+    <g id="isle-guest" class="isle guest"></g>
+    <path id="tide"/>
+    <text id="name-mine" y="56">Ovaj računar</text>
+    <text id="name-guest" y="56">Drugi računar</text>
+    <g id="walker"><path class="arrow"/></g>
+  </svg>
+  <button type="button" id="swap">Zameni strane</button>
+</div>
+
+<form id="form" novalidate>
+<main>
+  <section>
+    <h2>Miševi</h2>
+    <div class="field">
+    <div class="pair">
+      <div>
+      <label for="cursor_color">Boja gosta na ovom ekranu</label>
+      <div class="row">
+        <input type="color" data-for="cursor_color" aria-label="Izaberi boju gosta">
+        <input class="short" type="text" id="cursor_color" pattern="#[0-9a-fA-F]{6}" maxlength="7" spellcheck="false" required>
+      </div>
+      </div>
+      <div>
+      <label for="my_ghost_color">Boja tvog miša dok gost koristi pravi</label>
+      <div class="row">
+        <input type="color" data-for="my_ghost_color" aria-label="Izaberi boju svog miša">
+        <input class="short" type="text" id="my_ghost_color" pattern="#[0-9a-fA-F]{6}" maxlength="7" spellcheck="false" required>
+      </div>
+      </div>
+    </div>
+    <p class="hint">Boju tvog miša na drugom ekranu bira drugi računar.</p>
+    </div>
+    <div class="field">
+      <label for="cursor_size">Veličina tvog miša na drugom računaru</label>
+      <div class="row">
+        <input type="range" id="size-range" min="20" max="160" aria-label="Veličina tvog miša">
+        <input class="short" type="number" id="cursor_size" min="20" max="160" required>
+      </div>
+      <p class="hint">U pikselima. Oba računara moraju da imaju ovu verziju programa.</p>
+    </div>
+    <div class="field" id="size-view" aria-hidden="true">
+      <div>običan <svg id="size-plain" viewBox="0 0 40 40"><path class="arrow" fill="#111"/></svg></div>
+      <div>tvoj <svg id="size-mine" viewBox="0 0 40 40"><path class="arrow" fill="#111"/></svg></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Prelazak i fajlovi</h2>
+    <div class="field">
+      <label for="edge_push_px">Otpor ivice</label>
+      <div class="row">
+        <input type="range" id="push-range" min="0" max="400" step="5" aria-label="Otpor ivice">
+        <input class="short" type="number" id="edge_push_px" min="0" max="5000" required>
+      </div>
+      <p class="hint">Koliko piksela treba gurnuti preko ivice da pređeš. Nula znači odmah.</p>
+    </div>
+    <div class="field">
+      <label for="prefetch_mb">Šalji kopirane fajlove odmah do</label>
+      <div class="row">
+        <input class="short" type="number" id="prefetch_mb" min="0" max="1000000" required><span>MB</span>
+      </div>
+      <p class="hint">Za veće fajlove prvi Ctrl+V pokreće preuzimanje, a drugi ih pastuje.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Veza</h2>
+    <div class="field">
+      <label for="peer">IP adresa drugog računara</label>
+      <input type="text" id="peer" spellcheck="false" placeholder="samo čekaj vezu">
+      <p class="hint">Ovaj računar: <span id="ips" class="num"></span></p>
+    </div>
+    <div class="field">
+      <label for="port">Port, isti na oba</label>
+      <input class="short" type="number" id="port" min="1" max="65535" required>
+    </div>
+    <div class="field">
+      <label for="key">Tajni ključ, isti na oba</label>
+      <div class="row">
+        <input type="password" id="key" minlength="16" autocomplete="off" spellcheck="false" required>
+        <button type="button" id="show" aria-pressed="false">Prikaži</button>
+      </div>
+      <p class="hint">Ko ima ključ može da upravlja računarom.</p>
+    </div>
+  </section>
+</main>
+<footer>
+  <div id="note" role="status"></div>
+  <button type="button" id="undo" disabled>Poništi izmene</button>
+  <button class="main" id="save" disabled>Sačuvaj</button>
+</footer>
+</form>
+
+<script>
+'use strict'
+const $ = id => document.getElementById(id)
+const token = location.hash.slice(1)
+const ask = (path, body) => fetch(path, { method: body ? 'POST' : 'GET', headers: { 'X-Token': token }, body: body && JSON.stringify(body) })
+
+const numbers = ['cursor_size', 'edge_push_px', 'prefetch_mb', 'port']
+const texts = ['cursor_color', 'my_ghost_color', 'peer', 'key']
+const reconnects = ['peer', 'port', 'peer_side', 'key']
+let saved, running, side = 'right', gone = false, busy = false
+
+const ARROW = 'M1 1V29.9L7.8 23.44L12.56 34.32L17.32 32.28L12.73 21.74H21.74Z'
+document.querySelectorAll('.arrow').forEach(p => p.setAttribute('d', ARROW))
+
+// ---- the chart ----
+
+// contours draws the height lines of an island around 0,0.
+function contours(g, seed) {
+  for (let ring = 6; ring >= 0; ring--) {
+    const pts = []
+    for (let i = 0; i < 72; i++) {
+      const a = i / 72 * 2 * Math.PI
+      const r = (10 + ring * 16) * (1 + .2 * Math.sin(2 * a + seed) + .13 * Math.sin(3 * a - seed * 2) + .05 * Math.sin(5 * a + ring * .5))
+      pts.push((r * 1.75 * Math.cos(a) + ring * 4).toFixed(1) + ' ' + (r * .95 * Math.sin(a)).toFixed(1))
+    }
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+    p.setAttribute('d', 'M' + pts.join('L') + 'Z')
+    if (ring === 0) p.setAttribute('class', 'top')
+    else p.style.opacity = 1 - ring * .12
+    g.append(p)
+  }
+}
+contours($('isle-mine'), 1.1)
+contours($('isle-guest'), 3.7)
+
+// tide bends the border between the sheets towards the pushed side.
+function tide(bend, y) {
+  const x = 500 + bend
+  const edge = `C500 ${y - 50} ${x} ${y - 34} ${x} ${y}S500 ${y + 50} 500 ${y + 90}V280`
+  const line = `M500 0V${y - 90}` + edge
+  $('tide').setAttribute('d', line)
+  $('sheet-l').setAttribute('d', line + 'H-600V0Z')
+  $('sheet-r').setAttribute('d', line + 'H1600V0Z')
+}
+
+function layout() {
+  const mineLeft = side === 'right', mx = mineLeft ? 235 : 765, gx = 1000 - mx
+  $('isle-mine').style.transform = `translate(${mx}px, 150px)`
+  $('isle-guest').style.transform = `translate(${gx}px, 150px)`
+  $('name-mine').setAttribute('x', mx)
+  $('name-guest').setAttribute('x', gx)
+  const tint = c => `color-mix(in oklab, var(--${c}) 17%, var(--deep))`
+  $('sheet-l').style.fill = tint(mineLeft ? 'mine' : 'guest')
+  $('sheet-r').style.fill = tint(mineLeft ? 'guest' : 'mine')
+}
+
+// The cursor walks to the edge, pushes as long as the setting asks for, crosses
+// and comes back.
+const still = matchMedia('(prefers-reduced-motion: reduce)')
+const ease = t => t < .5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2
+let t0 = 0, last = 0
+function walk(now) {
+  requestAnimationFrame(walk)
+  if (now - last < 15) return
+  last = now
+  const push = Math.min(+$('edge_push_px').value || 0, 400)
+  const wait = push * 4.5, depth = 14 + push * .16, trip = 1500 + wait
+  let t = still.matches ? trip * .55 : (now - t0) % (2 * trip + 1400)
+  let back = false
+  if (t > trip + 700) { back = true; t -= trip + 700 }
+  t = Math.min(t, trip)
+  let x, bend = 0, over = false
+  if (t < 700) x = -230 + 230 * ease(t / 700)
+  else if (t < 700 + wait) { bend = depth * ease((t - 700) / wait); x = bend }
+  else { const u = (t - 700 - wait) / 800; over = true; x = (push && depth) + (230 - depth) * ease(u); bend = push ? depth * Math.max(0, 1 - u * 4) * Math.cos(u * 22) : 0 }
+  let dir = side === 'right' ? 1 : -1
+  if (back) { dir = -dir; over = !over }
+  const y = 178
+  tide(bend * dir, y)
+  // The tip of the arrow is the point that touches the edge.
+  const k = (over ? Math.min(Math.max(+$('cursor_size').value || 40, 20), 160) : 26) / 40 * .8
+  $('walker').setAttribute('transform', `translate(${500 + x * dir} ${y}) scale(${k})`)
+  $('walker').firstElementChild.style.fill = over ? '#111' : 'var(--mine)'
+}
+
+// ---- the form ----
+
+function read() {
+  const c = { peer_side: side }
+  for (const k of numbers) c[k] = $(k).valueAsNumber
+  for (const k of texts) c[k] = $(k).value.trim()
+  return c
+}
+
+const differs = (a, b, keys) => keys.some(k => a[k] !== b[k])
+
+function show() {
+  for (const k of ['cursor_color', 'my_ghost_color']) {
+    if (!$(k).checkValidity()) continue
+    const v = $(k).value.toLowerCase()
+    document.querySelector(`[data-for=${k}]`).value = v
+    document.documentElement.style.setProperty(k === 'cursor_color' ? '--guest' : '--mine', v)
+  }
+  for (const [range, k] of [['size-range', 'cursor_size'], ['push-range', 'edge_push_px']]) {
+    const r = $(range)
+    if ($(k).value !== '') r.value = $(k).value
+    r.style.setProperty('--at', (r.value - r.min) / (r.max - r.min) * 100 + '%')
+  }
+  // The program draws in real pixels, so undo the scaling of the screen.
+  const real = px => px / devicePixelRatio + 'px'
+  $('size-plain').style.width = $('size-plain').style.height = real(24)
+  $('size-mine').style.width = $('size-mine').style.height = real(Math.min(Math.max(+$('cursor_size').value || 40, 20), 160))
+  layout()
+  if (!saved || gone) return
+  const c = read(), dirty = differs(c, saved, [...numbers, ...texts, 'peer_side'])
+  const ok = $('form').checkValidity()
+  $('undo').disabled = !dirty
+  $('save').disabled = !dirty || !ok || busy
+  if (dirty && !ok) say(problem(), true)
+  else if (dirty) say(differs(c, running, reconnects) ? 'Program će se sam ponovo pokrenuti, pa se veza prekida na nekoliko sekundi.' : 'Izmene se primenjuju čim ih sačuvaš.')
+  else say('')
+}
+
+function problem() {
+  const bad = $('form').querySelector('input:invalid')
+  const name = document.querySelector(`label[for="${bad.id}"]`).textContent
+  if (bad.id.endsWith('color')) return name + ': upiši kao #ff5a1f.'
+  if (bad.id === 'key') return name + ': bar 16 znakova.'
+  return `${name}: ceo broj od ${bad.min} do ${bad.max}.`
+}
+
+function say(text, bad) {
+  $('note').textContent = text
+  $('note').className = bad ? 'bad' : ''
+}
+
+function fill(c) {
+  for (const k of [...numbers, ...texts]) $(k).value = c[k]
+  side = c.peer_side
+  show()
+}
+
+$('form').addEventListener('input', e => {
+  const t = e.target
+  if (t.dataset.for) $(t.dataset.for).value = t.value
+  if (t.id === 'size-range') $('cursor_size').value = t.value
+  if (t.id === 'push-range') { $('edge_push_px').value = t.value; t0 = performance.now() - 500 }
+  // A hex code pasted without # is still a hex code.
+  if (t.id.endsWith('_color') && /^[0-9a-f]{6}$/i.test(t.value.trim())) t.value = '#' + t.value.trim()
+  show()
+})
+$('swap').onclick = () => { side = side === 'right' ? 'left' : 'right'; t0 = performance.now(); show() }
+$('undo').onclick = () => fill(saved)
+$('show').onclick = () => {
+  const on = $('key').type === 'password'
+  $('key').type = on ? 'text' : 'password'
+  $('show').textContent = on ? 'Sakrij' : 'Prikaži'
+  $('show').setAttribute('aria-pressed', on)
+}
+$('form').onsubmit = async e => {
+  e.preventDefault()
+  if ($('save').disabled) return
+  const c = read()
+  busy = true
+  $('save').disabled = true
+  let failed = ''
+  try {
+    const r = await ask('/save', c), a = await r.json()
+    if (!r.ok) failed = 'Nije sačuvano: ' + a.error
+    else if (a.restart) {
+      end('Sačuvano. Program se ponovo pokreće, a ovaj prozor se zatvara.')
+      setTimeout(() => window.close(), 2500)
+      return
+    } else saved = running = c
+  } catch { failed = 'Nije sačuvano: program ne odgovara.' }
+  busy = false
+  show()
+  if (failed) say(failed, true)
+  else if (!differs(read(), saved, [...numbers, ...texts, 'peer_side'])) say('Sačuvano i primenjeno.')
+}
+
+function status(text, on) {
+  $('status').className = on ? 'on' : ''
+  $('status').lastElementChild.textContent = text
+}
+
+// end is for when the program no longer listens to this window.
+function end(text) {
+  if (gone) return
+  gone = true
+  document.querySelectorAll('input, button').forEach(x => x.disabled = true)
+  status('Prozor više nije povezan sa programom', false)
+  say(text)
+}
+
+async function listen() {
+  try {
+    const r = (await ask('/alive')).body.pipeThrough(new TextDecoderStream()).getReader()
+    for (let rest = ''; ;) {
+      const { value, done } = await r.read()
+      if (done) break
+      const lines = (rest + value).split('\n')
+      rest = lines.pop()
+      for (const l of lines) {
+        const on = JSON.parse(l).connected
+        status(on ? 'Računari su povezani' : 'Čekam drugi računar', on)
+      }
+    }
+  } catch { }
+  end('Otvori Podešavanja ponovo iz ikone pored sata.')
+}
+
+async function start() {
+  layout()
+  requestAnimationFrame(walk)
+  try {
+    const a = await (await ask('/state')).json()
+    saved = a.config
+    running = a.running
+    $('ips').textContent = a.ips?.join(', ') || 'nema mreže'
+    fill(saved)
+  } catch { return end('Otvori Podešavanja ponovo iz ikone pored sata.') }
+  listen()
+}
+start()
+</script>
+</html>

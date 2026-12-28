@@ -7,11 +7,14 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime/debug"
 	"strings"
+	"sync/atomic"
 	"syscall"
+	"time"
 
 	"crosshare/internal/win"
 )
@@ -19,6 +22,7 @@ import (
 func main() {
 	path := flag.String("config", configPath(), "putanja do config.json")
 	viewer := flag.Bool("viewer", false, "samo prikazuje poruke; program ga sam pokreće")
+	restarted := flag.Bool("restarted", false, "čeka da se prethodni primerak ugasi; program ga sam koristi")
 	flag.Parse()
 	if *viewer {
 		runViewer()
@@ -41,7 +45,7 @@ func main() {
 	}
 
 	win.DPIAware()
-	if !win.SingleInstance(`Local\CrosShare`) {
+	if !onlyInstance(`Local\CrosShare`, *restarted) {
 		fatal("CrosShare je već pokrenut. Ikona je pored sata.")
 	}
 	cfg, created, err := loadConfig(*path)
@@ -53,11 +57,26 @@ func main() {
 		fatal(err.Error())
 	}
 	color, _ := parseColor(cfg.CursorColor)
+	var again atomic.Bool
+	set := &settings{path: *path, cfg: cfg, launch: openPage, connected: func() bool { return n.link.session() != nil }}
 	t := startTray(color, func() {
 		if err := con.open(); err != nil {
 			log.Printf("konzola nije mogla da se otvori: %v", err)
 		}
+	}, func() {
+		go func() {
+			if err := set.open(); err != nil {
+				log.Printf("podešavanja nisu mogla da se otvore: %v", err)
+			}
+		}()
 	}, quit)
+	set.apply = func(c config) {
+		n.apply(c)
+		color, _ := parseColor(c.CursorColor)
+		t.setColor(color)
+		log.Print("nova podešavanja su primenjena")
+	}
+	set.restart = func() { again.Store(true); quit() }
 	n.onStatus(t.setConnected)
 
 	log.Printf("ovaj računar čeka vezu na portu %d (IP: %s)", cfg.Port, strings.Join(localIPs(), ", "))
@@ -71,15 +90,37 @@ Napravljen je %s
   1. kopiraj crosshare.exe i ovaj config.json na drugi računar (key mora biti isti)
   2. na svakom računaru u "peer" upiši IP adresu DRUGOG računara (ovaj je %s)
   3. "peer_side" kaže gde je drugi monitor: na jednom računaru "right", na drugom "left"
-Zatim zaustavi program i ponovo ga pokreni na oba.
+Najlakše je kroz podešavanja: desni klik na ikonu pored sata, pa Podešavanja.
+Ako menjaš sam fajl, posle toga zaustavi program i ponovo ga pokreni.
 `, *path, strings.Join(localIPs(), " ili "))
 		con.open()
 	}
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	<-stop
 	t.icon.Remove()
+	set.close()
 	n.stop()
 	con.close()
+	if again.Load() {
+		exe, err := os.Executable()
+		if err == nil {
+			err = exec.Command(exe, "-restarted", "-config", *path).Start()
+		}
+		if err != nil {
+			fatal("Podešavanja su sačuvana, ali program nije mogao sam ponovo da se pokrene: " + err.Error())
+		}
+	}
+}
+
+// onlyInstance reports whether this is the only copy of the program. With wait,
+// the previous copy gets time to finish.
+func onlyInstance(name string, wait bool) bool {
+	for end := time.Now().Add(10 * time.Second); !win.SingleInstance(name); time.Sleep(50 * time.Millisecond) {
+		if !wait || time.Now().After(end) {
+			return false
+		}
+	}
+	return true
 }
 
 func fatal(s string) {
