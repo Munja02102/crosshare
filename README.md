@@ -6,6 +6,7 @@ CrosShare spaja dva Windows računara koji stoje jedan pored drugog, tako da dva
 - **Zajednički clipboard.** Tekst, slike i fajlovi se kopiraju na jednom računaru, a pastuju na drugom.
 - **Prevlačenje fajlova.** Uhvati fajl, gurni ga mišem preko ivice i pusti ga na drugom računaru.
 - **Prevlačenje prozora.** Uhvati prozor za naslov, gurni ga preko ivice i radi u njemu na drugom računaru.
+- **„Vidi ovo“.** Drži Ctrl+Alt+A i oko tvog miša idu krugovi u tvojoj boji, da drugi vidi gde pokazuješ.
 - **Podešavanja u prozoru.** Prozor prikazuje oba monitora uživo: ko je gde, kolika je veza i koji fajl prelazi.
 - **Šifrovana veza.** Računari se povezuju direktno preko lokalne mreže, a poveže se samo onaj ko ima isti ključ.
 - **Jedan `.exe`, bez instalacije.** Program nikad ne prenosi sliku celog ekrana, nego samo prozor koji sam prevučeš.
@@ -27,7 +28,7 @@ Program se ranije zvao CrossShare (`crossshare.exe`). Postojeći `config.json` v
 
 ### Ako se ne poveže
 
-Neke mreže (na primer školske ili za goste) ne dozvoljavaju računarima da se sami nađu. Tada u **Podešavanjima** na bar jednom računaru upiši IP adresu drugog i pritisni **Poveži ponovo**. Ako ruter posle promeni tu adresu, a računari mogu da se nađu, program sam zapamti novu.
+Neke mreže (na primer školske ili za goste) ne dozvoljavaju računarima da se sami nađu. Tada na bar jednom računaru otvori **Podešavanja**, klikni na **Veza**, upiši IP adresu drugog i pritisni **Poveži ponovo**. Ako ruter posle promeni tu adresu, a računari mogu da se nađu, program sam zapamti novu.
 
 Dok program radi na oba računara, proveri sa svakog (upiši IP drugog):
 
@@ -48,6 +49,7 @@ New-NetFirewallRule -DisplayName "CrosShare port" -Direction Inbound -Action All
 - U konzoli **Ctrl+C** zaustavlja program. Zatvaranje konzole na X ga ne zaustavlja.
 - Gurni miš preko ivice da pređeš, i nazad da se vratiš. Računa se samo pomeraj kad je miš već na ivici (`edge_push_px`).
 - **Ctrl+Alt+Home** vraća svakoga na svoj računar.
+- Dok držiš **Ctrl+Alt+A**, oko tvog miša idu krugovi u tvojoj boji, na onom ekranu na kom je miš. Za krugove na drugom računaru i on mora da ima verziju 1.8.
 - Kopirani tekst, slike i fajlovi rade u oba smera sa Ctrl+C / Ctrl+V. Clipboard je zajednički: važi ono što je poslednje kopirano, bilo ko da je kopirao.
 - Fajlove možeš i da prevučeš: uhvati ih u Exploreru, gurni miš preko ivice dok držiš dugme i pusti ih na drugom računaru. Original ostaje na svom mestu. **Esc** ili povratak preko ivice prekida prevlačenje.
 - Prozor uhvati za naslov i gurni preko ivice dok držiš dugme. Program i dalje radi na svom računaru, a drugi pokazuje njegovu živu sliku. U njoj klikćeš, kucaš, otvaraš menije i menjaš joj veličinu kao običnom prozoru. Traka na vrhu je u boji onoga čiji je prozor. Vrati ga dugmetom **Vrati** ili ga gurni nazad preko ivice.
@@ -55,7 +57,7 @@ New-NetFirewallRule -DisplayName "CrosShare port" -Direction Inbound -Action All
 
 ## Nova verzija
 
-Klikni na ikonu pored sata, pa na **Verzije**. Svaka verzija ima svoj poster sa spiskom novina, a listaš ih strelicama, točkićem ili klikom na broj. Kad postoji novija, program to javi porukom i obojenim dugmetom u panelu, a ti klikneš **Ažuriraj**. Program proveri da li nova verzija radi, zameni se i sam se ponovo pokrene. Ništa ne moraš da kopiraš.
+Klikni na ikonu pored sata, pa na **Verzije**. Svaka verzija ima svoj poster sa spiskom novina, a listaš ih tako što povučeš poster, strelicama, točkićem ili klikom na mali poster ispod. Kad postoji novija, program to javi porukom i obojenim dugmetom u panelu, a ti klikneš **Ažuriraj**. Program proveri da li nova verzija radi, zameni se i sam se ponovo pokrene. Ništa ne moraš da kopiraš.
 
 Nova verzija stiže na dva načina, i nijedan ne koristi internet:
 
@@ -72,8 +74,10 @@ Klikni na ikonu pored sata, pa na **Podešavanja**. Prozor koristi Edge, koji do
 Svaka polovina prozora je jedan monitor, u boji miša svog korisnika. Veliki miševi u pozadini pokazuju gde je ko sada, a traka na dnu fajlove koji prelaze.
 
 - Klikni na svoje ime da ga promeniš.
-- Povuci krug na ivici da podesiš koliko jako treba gurnuti miš da pređe.
-- **Pokreni CrosShare kad se upali računar** pokreće program kao administrator čim se prijaviš u Windows, bez pitanja. Uključi ga na svakom računaru posebno. Važi za `crosshare.exe` iz kog je uključeno, pa ako premestiš folder, uključi ga ponovo.
+- Klikni na kap boje da promeniš svoju ili gostovu boju. Znak **+** otvara sve ostale boje.
+- Povuci krug na ivici da podesiš koliko jako treba gurnuti miš da pređe. Ispod njega su zamena strana i pauza.
+- **Veza** dole otvara fioku sa adresom, portom, ključem i veličinom fajlova koji se šalju odmah.
+- **CrosShare se pali sa računarom** pokreće program kao administrator čim se prijaviš u Windows, bez pitanja. Uključi ga na svakom računaru posebno. Važi za `crosshare.exe` iz kog je uključeno, pa ako premestiš folder, uključi ga ponovo.
 - Izmene se čuvaju same i važe odmah. Samo adresa, port i ključ čekaju dugme **Poveži ponovo**. Posle njih, i posle zamene strana, program se sam ponovo pokrene i otvori prozor.
 
 Sve se čuva u `config.json` pored `crosshare.exe`. Možeš da ga menjaš i ručno, ali tada sam ponovo pokreni program.

@@ -236,7 +236,7 @@ func hold(name string) {
 // TestSettingsPreview serves the settings window with made-up values, to look at
 // it without running the program. CROSSHARE_UI_PREVIEW=1 prints the address,
 // CROSSHARE_UI_PREVIEW=window opens the real window, alone shows it without a connection,
-// versions shows the list of versions. It ends when the window is closed.
+// versions shows the list of versions, calm leaves out files and updates. It ends when the window is closed.
 func TestSettingsPreview(t *testing.T) {
 	how := os.Getenv("CROSSHARE_UI_PREVIEW")
 	if how == "" {
@@ -267,13 +267,14 @@ func TestSettingsPreview(t *testing.T) {
 		if v.Paused = paused.Load(); v.Paused {
 			v.Away, v.Present = false, false
 		}
-		if v.Connected && at > 4 {
-			v.Update = updateState{State: "offer", Version: "1.6"}
+		v.See = [2]bool{int(at)%7 == 5, int(at)%11 == 3}
+		if v.Connected && at > 4 && how != "calm" {
+			v.Update = updateState{State: "offer", Version: previewVersions().Releases[0].Version}
 			if loading.Load() {
 				v.Update.State = "loading"
 			}
 		}
-		if part := math.Mod(at, 14) / 9; v.Connected && part < 1.2 {
+		if part := math.Mod(at, 14) / 9; v.Connected && part < 1.2 && how != "calm" {
 			v.Files = append(v.Files, map[string]any{"id": 1, "out": int(at)/14%2 == 0, "name": "letovanje 2026.zip", "files": 1, "total": 840_000_000, "done": int(840e6 * min(part, 1))})
 		}
 		return v

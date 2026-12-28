@@ -61,6 +61,7 @@ type live struct {
 	Me        [2]float64       `json:"me"`
 	Present   bool             `json:"present"` // the guest is on this one
 	Them      [2]float64       `json:"them"`
+	See       [2]bool          `json:"see"` // I hold "look here", the guest does
 	Files     []map[string]any `json:"files"`
 	Paused    bool             `json:"paused"`
 	FarPaused bool             `json:"farPaused"` // the guest wants nobody to cross

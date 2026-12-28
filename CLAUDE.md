@@ -46,6 +46,7 @@ Worktree koristi relativne putanje, pa preimenovanje foldera projekta ne kvari g
 | `clipboard.go` | Praćenje i postavljanje clipboard-a. |
 | `files.go` | Ponuda, slanje i prijem fajlova, provera putanja. |
 | `overlay.go` | Kursori u boji, sa imenom ili brojem fajlova. |
+| `circles.go` | „Vidi ovo“: krugovi oko miša dok se drži Ctrl+Alt+A. |
 | `tray.go` | Ikona pored sata i meni na desni klik. |
 | `panel.go` | Panel koji se otvara klikom na ikonu. Program ga crta sam, bez Edge-a, da bi se otvorio odmah. |
 | `canvas.go` | Crtanje oblika i teksta za panel. |
@@ -57,6 +58,7 @@ Worktree koristi relativne putanje, pa preimenovanje foldera projekta ne kvari g
 | `link_test.go` | Testovi mreže, fajlova, podešavanja i ivice. Ne diraju miš. |
 | `settings_test.go` | Testovi podešavanja, veličine kursora i ponovnog pokretanja. Ne diraju miš. |
 | `discover_test.go`, `update_test.go` | Testovi pronalaženja, ažuriranja i pauze. Ne diraju miš. |
+| `circles_test.go` | Prečica i krugovi. Krugovi se na trenutak pojave u uglu ekrana, miš se ne dira. |
 | `panel_test.go` | Izgled i dugmad panela. Sa `CROSSHARE_PICTURE=<folder>` snimi slike. |
 | `autostart_test.go` | Pravi zadatak pod drugim imenom, pokreće ga i briše. |
 | `drag_test.go`, `internal/win/ole_test.go` | Testovi prevlačenja bez miša; fajlovi se daju pravom Exploreru. |
@@ -85,6 +87,9 @@ Worktree koristi relativne putanje, pa preimenovanje foldera projekta ne kvari g
 - Izgled prozora: polovine su boje korisnika, pa tekst uvek koristi `--ink-me` i `--ink-guest`, koje se računaju iz boje.
 - Program iz foldera `nova` ne pokreći pre nego što korisnik klikne **Ažuriraj**. Podaci o njemu se čitaju iz `verzija.json`.
 - Poster je SVG 800x800 bez skripti, animiran CSS-om. Boje se pišu kao `{me}`, `{guest}`, `{bg}`, `{ink}`, `{inkme}` i `{inkguest}`, a podlogu bira `paint` u `changelog.json` (`me`, `guest` ili `black`). Prikazuje se samo kao slika, jer može da stigne sa drugog računara.
+- Tajmer za krugove (`circles.go`) radi samo dok se prečica drži. `arbiter.noteSee` guta slovo A dok je pritisnuto, i pošto se Ctrl pusti, da se ne otkuca.
+- Prečice koje se drže moraju da mogu levom rukom, jer desna drži miš. Ctrl+Alt+Space ne koristi, jer ga koristi Claude aplikacija.
+- U Podešavanjima `flood` prvo pusti boju preko polovine, pa tek onda `paint` promeni podlogu. Umanjeni posteri u Verzijama su zamrznuti (`frozen`), jer bi osam animacija trošilo više od velike.
 - Panel se crta 25 puta u sekundi dok je otvoren. Donji deo se crta samo kad se promeni ono što prikazuje (`stillKey`).
 - Između stranica prozora prelazi se sa `location.replace`, jer stranica sa istorijom ne može sama da zatvori prozor.
 - Stranica podešavanja ne učitava ništa sa interneta. Zahtevi bez tokena ili sa drugim `Host` moraju da budu odbijeni.
@@ -126,7 +131,7 @@ Izgled Podešavanja može da se gleda bez pokretanja programa, sa izmišljenim p
 $env:CROSSHARE_UI_PREVIEW='1'; go test -count=1 -timeout 0 -v -run TestSettingsPreview .
 ```
 
-`TestDesktop` ponekad padne na `CSChrome=wheel11`: Chrome jedan korak točkića prebroji kao dva. To nije greška programa. `CROSSHARE_UI_PREVIEW=alone` prikazuje prozor bez veze, a `versions` prozor Verzije.
+`TestDesktop` ponekad padne na `CSChrome=wheel11`: Chrome jedan korak točkića prebroji kao dva. To nije greška programa. `CROSSHARE_UI_PREVIEW=alone` prikazuje prozor bez veze, `calm` bez fajlova i ažuriranja, a `versions` prozor Verzije. U skrivenom panelu pregledača animacije stoje, pa ga za proveru pokreta prvo prikaži.
 
 Ažuriranje pravog programa se proba sa `-ldflags "-X main.build=1000"` (stariji) i `2000` (noviji).
 

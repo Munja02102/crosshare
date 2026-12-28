@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.8",
+    "paint": "black",
+    "date": "28.12.2026.",
+    "title": "Vidi ovo",
+    "items": [
+      {"kind": "novo", "text": "Drži Ctrl+Alt+A i oko tvog miša idu krugovi u tvojoj boji, da drugi vidi gde pokazuješ."},
+      {"kind": "bolje", "text": "Podešavanja su nacrtana iznova: izabrana boja poplavi polovinu, a veza je u fioci ispod."},
+      {"kind": "bolje", "text": "Verzije listaš tako što povučeš poster, a ispod je red malih postera."}
+    ]
+  },
+  {
     "version": "1.7",
     "paint": "guest",
     "date": "28.12.2026.",

@@ -17,7 +17,8 @@ Radi u testovima i u pravom programu na jednom računaru, ali korisnik još nije
 
 ## Ideje koje su predložene, a nisu izabrane
 
-- **„Vidi ovo“.** Dok se drži prečica, oko miša na drugom ekranu idu krugovi u boji korisnika.
+- **Prečica za prozor.** Pošalje prozor u kom radiš na drugi računar i vrati ga, bez prevlačenja.
+- **Prevučeni prozori u panelu,** sa dugmetom Vrati i stvarnim kašnjenjem slike.
 - **Istorija kopiranog** sa oba računara, samo u memoriji. Preskače ono što menadžeri lozinki označe kao privatno.
 - **Preuzimanje verzija sa interneta** (GitHub), za kad računari nisu u istoj mreži. Traži nalog korisnika i njegov izričit pristanak.
 

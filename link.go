@@ -61,6 +61,8 @@ const (
 	msgWindow   = 19 // an order about one window
 	msgWindowIn = 20 // mouse and keyboard for a window of the receiver
 
+	msgSee = 21 // the sender's person holds "look here", or has let go
+
 	// Computers with different protocols still connect, but only to exchange the
 	// program. These numbers, frames and the first part of the hello must
 	// therefore never change.

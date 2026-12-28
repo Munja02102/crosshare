@@ -250,6 +250,13 @@ func startNode(cfg config, acceptTest bool, learned func(address string)) (*node
 	lc, _ := parseColor(cfg.MyColor)
 	n.over = startOverlay(a, rc, lc)
 	a.redraw = n.over.redraw
+	a.point = func(on bool) {
+		b := byte(0)
+		if on {
+			b = 1
+		}
+		n.link.input(frame{msgSee, []byte{b}})
+	}
 	n.prefetch.Store(cfg.PrefetchMB)
 	n.mine = cfg
 	n.learned = learned
@@ -491,6 +498,9 @@ func (n *node) live() (v live) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	v.Away, v.Present, v.FarPaused = a.away, a.present, a.farPaused
+	for u := range a.see {
+		v.See[u] = a.see[u].on && time.Since(a.see[u].at) < seeLimit
+	}
 	v.Them = place(a.p[remote].pos, b)
 	switch {
 	case a.away:
@@ -629,6 +639,8 @@ func (n *node) frame(f frame) {
 			n.arb.farPaused = f.body[0] != 0
 			n.arb.mu.Unlock()
 		}
+	case msgSee:
+		n.arb.remoteSee(len(f.body) > 0 && f.body[0] != 0)
 	case msgWindows:
 		n.wins.otherIsAble(len(f.body) > 0 && f.body[0] != 0)
 	case msgWindow:

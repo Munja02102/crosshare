@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"math"
 	"runtime"
 	"sync"
@@ -34,6 +35,8 @@ const (
 	msgNewLook    = win.WM_APP + 1
 )
 
+var overlays atomic.Int32
+
 func startOverlay(a *arbiter, remoteColor, localColor [3]byte) *overlay {
 	o := &overlay{look: look{remote: remoteColor, local: localColor, remoteSize: arrowSize}}
 	ready := make(chan struct{})
@@ -42,6 +45,7 @@ func startOverlay(a *arbiter, remoteColor, localColor [3]byte) *overlay {
 		win.PrioritizeThread(win.PriorityHigh)
 		var rem, loc win.HWND
 		var shown [2]bool
+		var rings [2]*circles
 		carrying := ""
 		place := func(i int, h win.HWND, show bool, p win.Point) {
 			if show {
@@ -62,6 +66,18 @@ func startOverlay(a *arbiter, remoteColor, localColor [3]byte) *overlay {
 				}
 				place(0, rem, v.showRemote, v.remotePos)
 				place(1, loc, v.showLocal, v.localPos)
+				for u, c := range rings {
+					c.show(v.see[u], []win.Point{v.localPos, v.remotePos}[u], o.color(user(u)))
+				}
+				return 0
+			}
+			if m == win.WM_TIMER {
+				v := a.view()
+				for u, c := range rings {
+					if win.HWND(h) == c.hwnd {
+						c.step(v.see[u], []win.Point{v.localPos, v.remotePos}[u])
+					}
+				}
 				return 0
 			}
 			if m == msgNewLook {
@@ -70,11 +86,15 @@ func startOverlay(a *arbiter, remoteColor, localColor [3]byte) *overlay {
 			}
 			return win.DefProc(h, m, w, l)
 		})
-		win.Class("CrosShareCursor", proc)
+		class := fmt.Sprintf("CrosShareCursor%d", overlays.Add(1)) // the tests make more than one
+		win.Class(class, proc)
 		// layered, click-through, topmost, no taskbar button, never active
 		const ex = 0x80000 | 0x20 | 0x8 | 0x80 | 0x08000000
-		rem = win.Create(ex, "CrosShareCursor", "", 0x80000000, 0, 0, arrowSize, arrowSize, 0)
-		loc = win.Create(ex, "CrosShareCursor", "", 0x80000000, 0, 0, arrowSize, arrowSize, 0)
+		rem = win.Create(ex, class, "", 0x80000000, 0, 0, arrowSize, arrowSize, 0)
+		loc = win.Create(ex, class, "", 0x80000000, 0, 0, arrowSize, arrowSize, 0)
+		for u := range rings { // below the arrows, and only a handle until somebody needs them
+			rings[u] = newCircles(win.Create(ex, class, "", 0x80000000, 0, 0, 1, 1, 0))
+		}
 		o.paint(rem, loc, carrying)
 		o.hwnd = rem
 		close(ready)
@@ -82,6 +102,15 @@ func startOverlay(a *arbiter, remoteColor, localColor [3]byte) *overlay {
 	}()
 	<-ready
 	return o
+}
+
+func (o *overlay) color(u user) [3]byte {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if u == local {
+		return o.look.local
+	}
+	return o.look.remote
 }
 
 // paint gives both windows their pictures, and with them their sizes.

@@ -143,13 +143,13 @@ func main() {
 	if cfg.Peer != "" {
 		log.Printf("pokušavam i sam da se povežem na %s:%d", cfg.Peer, cfg.Port)
 	}
-	log.Print("Ctrl+Alt+Home vraća svakoga na svoj računar")
+	log.Print("Ctrl+Alt+Home vraća svakoga na svoj računar, a dok držiš Ctrl+Alt+A oko tvog miša idu krugovi")
 	if created {
 		fmt.Fprintf(con, `
 Napravljen je %s
   1. kopiraj crosshare.exe i ovaj config.json na drugi računar (key mora biti isti)
   2. pokreni program na oba, pa se računari sami nađu
-Ako se ne nađu, desni klik na ikonu pored sata, pa Podešavanja, i tamo
+Ako se ne nađu, desni klik na ikonu pored sata, pa Podešavanja, pa Veza, i tamo
 upiši IP adresu drugog računara (ovaj je %s).
 `, *path, strings.Join(localIPs(), " ili "))
 		con.open()

@@ -104,6 +104,7 @@ type arbiter struct {
 	stayInGames bool      // no crossing while a program covers the whole screen
 	carry       *carry    // files the remote person is bringing
 	hold        *held     // a window somebody is bringing
+	see         [2]look1  // who asks the other one to look at their mouse
 	through     bool      // the remote person works in a window of ours that is shown over there
 	far         win.Point // where the local person is on the other desktop, as far as we know
 	farScreen   win.Point // the size of that desktop
@@ -128,6 +129,7 @@ type arbiter struct {
 	near   func(win.Point)     // the local person drags something near the edge
 	pull   func(win.Point)     // the remote person pushes the edge with the button down
 	frame  func(win.HWND, int) // somebody clicked the edge or the title of a window that is shown over there
+	point  func(on bool)       // the local person holds "look here", or has let go
 	swaps  int                 // focus changes, for tests and logs
 }
 
@@ -142,6 +144,7 @@ func newArbiter(peerRight bool) *arbiter {
 	a.send, a.enter, a.leave = func(event) {}, nop, nop
 	a.recall, a.redraw, a.paste = func() {}, func() {}, func() {}
 	a.catch, a.bring, a.unhand, a.settle = func(win.Point) {}, func(uint32) {}, func() {}, func() {}
+	a.point = func(bool) {}
 	a.near, a.pull, a.frame = func(win.Point) {}, func(win.Point) {}, func(win.HWND, int) {}
 	return a
 }
@@ -400,6 +403,9 @@ func (a *arbiter) physicalKey(e event) bool {
 		}
 		return true
 	}
+	if a.noteSee(e) {
+		return true
+	}
 	if a.away {
 		a.send(e)
 		return true
@@ -419,6 +425,63 @@ func (a *arbiter) physicalKey(e event) bool {
 	}
 	a.push(local, e)
 	return true
+}
+
+// look1 is one person holding "look here".
+type look1 struct {
+	on, key bool // key: the letter is down, whatever happened to Ctrl and Alt
+	at      time.Time
+}
+
+// seeLimit ends the circles if Windows never told us that the key went up, as
+// happens when the screen is locked. Held keys repeat, which keeps them going.
+const (
+	seeLimit  = 12 * time.Second
+	seeRepeat = 4 * time.Second
+)
+
+// noteSee handles Ctrl+Alt+A, which can be held with the left hand while the
+// right one points. It reports whether the key is ours. The caller holds mu.
+func (a *arbiter) noteSee(e event) bool {
+	s, held := &a.see[local], a.p[local].held
+	ctrl, alt := has(held, 0xA2) || has(held, 0xA3), has(held, 0xA4) || has(held, 0xA5)
+	was := s.on
+	if e.vk == 'A' {
+		if !e.down {
+			ours := s.key
+			s.on, s.key = false, false
+			a.tellSee(was)
+			return ours
+		}
+		if !s.key && !(ctrl && alt) {
+			return false
+		}
+		s.key = true
+		if s.on = ctrl && alt; s.on && (!was || time.Since(s.at) > seeRepeat) {
+			s.at = time.Now()
+			was = false // tell the other side again
+		}
+		a.tellSee(was)
+		return true
+	}
+	s.on = s.on && ctrl && alt
+	a.tellSee(was)
+	return false
+}
+
+func (a *arbiter) tellSee(was bool) {
+	if on := a.see[local].on; on != was {
+		a.point(on)
+		a.redraw()
+	}
+}
+
+// remoteSee notes that the other person holds "look here".
+func (a *arbiter) remoteSee(on bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.see[remote] = look1{on: on, at: time.Now()}
+	a.redraw()
 }
 
 // notePaste reports Ctrl+V. The caller holds mu.
@@ -581,6 +644,7 @@ func (a *arbiter) setConnected(on bool) {
 	a.connected, a.farPaused = on, false
 	if !on {
 		a.letGo(local)
+		a.see[remote].on = false
 	}
 	if !on && a.present {
 		a.dropRemote()
@@ -1329,7 +1393,8 @@ func buttonInput(b uint8, down bool) win.Input {
 type cursorView struct {
 	remotePos, localPos   win.Point
 	showRemote, showLocal bool
-	carrying              string // what the remote person brings
+	carrying              string  // what the remote person brings
+	see                   [2]bool // circles around their mouse
 }
 
 func (a *arbiter) view() cursorView {
@@ -1343,6 +1408,11 @@ func (a *arbiter) view() cursorView {
 	if a.carry != nil {
 		v.carrying = a.carry.label
 	}
+	for u := range a.see {
+		v.see[u] = a.see[u].on && time.Since(a.see[u].at) < seeLimit
+	}
+	v.see[local] = v.see[local] && !a.away
+	v.see[remote] = v.see[remote] && a.present
 	return v
 }
 
