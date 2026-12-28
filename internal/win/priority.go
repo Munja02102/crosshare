@@ -1,6 +1,9 @@
 package win
 
-import "unsafe"
+import (
+	"syscall"
+	"unsafe"
+)
 
 var (
 	pGetCurrentProcess     = kernel32.NewProc("GetCurrentProcess")
@@ -39,4 +42,21 @@ func TickCount() uint32 { r, _, _ := pGetTickCount.Call(); return uint32(r) }
 func PrioritizeThread(level int) {
 	h, _, _ := pGetCurrentThread.Call()
 	pSetThreadPriority.Call(h, uintptr(level))
+}
+
+var (
+	winmm            = syscall.NewLazyDLL("winmm.dll")
+	pTimeBeginPeriod = winmm.NewProc("timeBeginPeriod")
+	pTimeEndPeriod   = winmm.NewProc("timeEndPeriod")
+)
+
+// PreciseTimer makes short waits short. Without it the encoder of the graphics
+// card, which looks for finished work in turns, answers up to 15 ms late. It
+// costs power, so it is only on while a picture travels.
+func PreciseTimer(on bool) {
+	if on {
+		pTimeBeginPeriod.Call(1)
+	} else {
+		pTimeEndPeriod.Call(1)
+	}
 }
