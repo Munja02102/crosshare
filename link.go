@@ -40,9 +40,10 @@ const (
 	msgExit  = 5 // the sender's person went home by hotkey
 
 	// Older versions ignore these.
-	msgLook = 6 // how the sender's person wants their cursor here, and who they are
-	msgDrag = 7 // the sender's person is carrying files; the offer with this number follows
-	msgPong = 8 // the answer to a ping
+	msgLook  = 6 // how the sender's person wants their cursor here, and who they are
+	msgDrag  = 7 // the sender's person is carrying files; the offer with this number follows
+	msgPong  = 8 // the answer to a ping
+	msgPause = 9 // the sender's person wants nobody to cross, or allows it again
 
 	msgClip  = 10
 	msgOffer = 11
@@ -52,6 +53,13 @@ const (
 	msgEnd   = 15
 	msgRead  = 16 // asks for part of a file
 	msgChunk = 17 // the part
+
+	// Computers with different protocols still connect, but only to exchange the
+	// program. These numbers, frames and the first part of the hello must
+	// therefore never change.
+	msgVersion    = 30 // which program the sender has
+	msgProgramAsk = 31
+	msgProgram    = 32 // the whole program
 )
 
 const (
@@ -283,6 +291,7 @@ type identity struct {
 type session struct {
 	id         [16]byte
 	peer       identity
+	odd        bool // the other side has a different protocol
 	dialed     bool // started by this computer
 	ctrl, bulk *wire
 }
@@ -295,12 +304,15 @@ func (s *session) close() {
 }
 
 type link struct {
-	cfg *tls.Config
-	me  identity
+	cfg      *tls.Config
+	me       identity
+	protocol byte // 0 means protocolVersion; the tests change it
 
 	onUp    func(peerRight bool)
 	onDown  func()
 	onFrame func(frame)
+	onOdd   func(connected bool) // like onUp and onDown, for a different protocol
+	reached func(address string) // a connection to this address was made
 
 	delay atomic.Int64 // of the network, there and back, in nanoseconds
 
@@ -313,7 +325,31 @@ type link struct {
 
 var errSelf = errors.New("to je adresa ovog računara; u peer upiši adresu drugog")
 
-func (l *link) session() *session { l.mu.Lock(); defer l.mu.Unlock(); return l.cur }
+// session returns the connection that people can work over, or nil.
+func (l *link) session() *session {
+	if s := l.anySession(); s != nil && !s.odd {
+		return s
+	}
+	return nil
+}
+
+func (l *link) anySession() *session { l.mu.Lock(); defer l.mu.Unlock(); return l.cur }
+
+// program sends messages about the program itself, whatever the protocol.
+func (l *link) program(fs ...frame) error {
+	s := l.anySession()
+	if s == nil {
+		return errors.New("nema veze")
+	}
+	return s.bulk.write(fs...)
+}
+
+func (l *link) version() byte {
+	if l.protocol != 0 {
+		return l.protocol
+	}
+	return protocolVersion
+}
 
 func (l *link) busy() bool { l.mu.Lock(); defer l.mu.Unlock(); return l.latest != nil }
 
@@ -333,8 +369,9 @@ func (l *link) bulk(fs ...frame) error {
 	return s.bulk.write(fs...)
 }
 
-func hello(kind byte, id [16]byte, me identity) frame {
-	b := append([]byte{protocolVersion, kind}, id[:]...)
+func (l *link) hello(kind byte, id [16]byte) frame {
+	me := l.me
+	b := append([]byte{l.version(), kind}, id[:]...)
 	b = append(b, me.node[:]...)
 	var flags byte
 	if me.right {
@@ -346,21 +383,18 @@ func hello(kind byte, id [16]byte, me identity) frame {
 	return frame{0, append(b, flags)}
 }
 
-func readHello(w *wire) (kind byte, id [16]byte, who identity, err error) {
+func (l *link) readHello(w *wire) (kind byte, id [16]byte, who identity, odd bool, err error) {
 	f, err := w.read()
 	if err != nil {
 		return
 	}
-	if f.typ != 0 || len(f.body) < 1 {
-		return 0, id, who, errors.New("nepoznat protokol")
-	}
-	if f.body[0] != protocolVersion || len(f.body) != 35 {
-		return 0, id, who, errors.New("verzije programa nisu iste, kopiraj isti crosshare.exe na oba računara")
+	if f.typ != 0 || len(f.body) < 35 {
+		return 0, id, who, false, errors.New("nepoznat protokol")
 	}
 	copy(id[:], f.body[2:])
 	copy(who.node[:], f.body[18:])
 	who.right, who.hasPeer = f.body[34]&1 != 0, f.body[34]&2 != 0
-	return f.body[1], id, who, nil
+	return f.body[1], id, who, f.body[0] != l.version(), nil
 }
 
 func (l *link) listen(ln net.Listener) {
@@ -386,9 +420,8 @@ func (l *link) accept(c net.Conn) {
 		return
 	}
 	w := newWire(t)
-	kind, id, who, err := readHello(w)
-	// Answer even a wrong version, so the other side can say what is wrong.
-	if werr := w.write(hello(kind, id, l.me)); err == nil {
+	kind, id, who, odd, err := l.readHello(w)
+	if werr := w.write(l.hello(kind, id)); err == nil {
 		err = werr
 	}
 	if err != nil {
@@ -406,7 +439,7 @@ func (l *link) accept(c net.Conn) {
 		if l.half != nil {
 			l.half.close()
 		}
-		l.half = &session{id: id, peer: who, ctrl: w}
+		l.half = &session{id: id, peer: who, odd: odd, ctrl: w}
 		l.mu.Unlock()
 		return
 	}
@@ -422,7 +455,12 @@ func (l *link) accept(c net.Conn) {
 }
 
 func (l *link) dial(ctx context.Context, addr string) {
-	last := ""
+	l.dialAny(ctx, func() []string { return []string{addr} })
+}
+
+// dialAny keeps trying the addresses, which may change all the time.
+func (l *link) dialAny(ctx context.Context, addrs func() []string) {
+	last, self := map[string]string{}, map[string]bool{}
 	pause := func() {
 		select {
 		case <-ctx.Done():
@@ -430,23 +468,29 @@ func (l *link) dial(ctx context.Context, addr string) {
 		}
 	}
 	for ; ctx.Err() == nil; pause() {
-		if l.busy() {
-			continue
-		}
-		s, err := l.dialOnce(ctx, addr)
-		if errors.Is(err, errSelf) {
-			log.Printf("%s: %v", addr, err)
-			return
-		}
-		if err != nil {
-			if m := explain(err).Error(); m != last && ctx.Err() == nil && !l.busy() {
-				last = m
-				log.Printf("ne mogu da se povežem na %s: %s (pokušavam ponovo, a i čekam da se drugi poveže)", addr, m)
+		for _, addr := range addrs() {
+			if self[addr] || l.busy() || ctx.Err() != nil {
+				continue
 			}
-			continue
+			s, err := l.dialOnce(ctx, addr)
+			if errors.Is(err, errSelf) {
+				log.Printf("%s: %v", addr, err)
+				self[addr] = true
+				continue
+			}
+			if err != nil {
+				if m := explain(err).Error(); m != last[addr] && ctx.Err() == nil && !l.busy() {
+					last[addr] = m
+					log.Printf("ne mogu da se povežem na %s: %s (pokušavam ponovo, a i čekam da se drugi poveže)", addr, m)
+				}
+				continue
+			}
+			delete(last, addr)
+			if l.reached != nil {
+				l.reached(addr)
+			}
+			l.serve(s)
 		}
-		last = ""
-		l.serve(s)
 	}
 }
 
@@ -483,8 +527,8 @@ func (l *link) dialOnce(ctx context.Context, addr string) (*session, error) {
 			s.bulk = w
 		}
 		c.SetDeadline(time.Now().Add(handshakeMax))
-		if err = w.write(hello(kind, s.id, l.me)); err == nil {
-			_, _, s.peer, err = readHello(w)
+		if err = w.write(l.hello(kind, s.id)); err == nil {
+			_, _, s.peer, s.odd, err = l.readHello(w)
 		}
 		if err == nil && s.peer.node == l.me.node {
 			err = errSelf
@@ -564,7 +608,13 @@ func (l *link) serve(s *session) {
 	}
 	l.cur = s
 	l.mu.Unlock()
-	l.onUp(l.peerRight(s))
+	if s.odd {
+		if l.onOdd != nil {
+			l.onOdd(true)
+		}
+	} else {
+		l.onUp(l.peerRight(s))
+	}
 	go s.ctrl.pump()
 	go func() {
 		defer s.close()
@@ -573,7 +623,7 @@ func (l *link) serve(s *session) {
 			if err != nil {
 				return
 			}
-			l.onFrame(f)
+			l.pass(s, f)
 		}
 	}()
 	for {
@@ -595,7 +645,7 @@ func (l *link) serve(s *session) {
 				l.delay.Store(int64(time.Since(started)) - int64(binary.BigEndian.Uint64(f.body)))
 			}
 		default:
-			l.onFrame(f)
+			l.pass(s, f)
 		}
 	}
 	s.close()
@@ -605,8 +655,20 @@ func (l *link) serve(s *session) {
 		l.latest = nil
 	}
 	l.mu.Unlock()
-	l.onDown()
+	if !s.odd {
+		l.onDown()
+	} else if l.onOdd != nil {
+		l.onOdd(false)
+	}
 }
+
+// pass hands a message on, unless it belongs to a protocol we do not know.
+func (l *link) pass(s *session, f frame) {
+	if !s.odd || f.typ >= msgVersion && f.typ <= msgProgram {
+		l.onFrame(f)
+	}
+}
+
 func (l *link) stop() {
 	if s := l.session(); s != nil {
 		s.close()

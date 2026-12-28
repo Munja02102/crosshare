@@ -84,7 +84,10 @@ func (t Tray) call(op uintptr, icon uintptr, tip, balloon string) bool {
 
 func (t Tray) Add(icon uintptr, tip, balloon string) bool { return t.call(0, icon, tip, balloon) }
 func (t Tray) Update(icon uintptr, tip string) bool       { return t.call(1, icon, tip, "") }
-func (t Tray) Remove()                                    { t.call(2, 0, "", "") }
+
+// Notify shows a message next to the icon.
+func (t Tray) Notify(icon uintptr, tip, balloon string) bool { return t.call(1, icon, tip, balloon) }
+func (t Tray) Remove()                                       { t.call(2, 0, "", "") }
 
 // RegisterMessage returns the number of a named message.
 func RegisterMessage(name string) uint32 {

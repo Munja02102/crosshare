@@ -104,6 +104,8 @@ type arbiter struct {
 	carry       *carry    // files the remote person is bringing
 	far         win.Point // where the local person is on the other desktop, as far as we know
 	farScreen   win.Point // the size of that desktop
+	paused      bool      // the local person wants nobody to cross
+	farPaused   bool      // the other person does
 	askedAt     time.Time // when we last looked for dragged files at the edge
 	warps       [8]warp   // our latest moves of the real cursor
 	warpNext    int
@@ -208,7 +210,7 @@ func (a *arbiter) physicalMove(pt win.Point) bool {
 	if direct {
 		from = cur.X
 	}
-	if direct && a.connected && p.buttons == 1 {
+	if direct && a.open() && p.buttons == 1 {
 		// Perhaps files are being dragged. Finding out must not hold up the mouse.
 		if a.pushing(p, from, raw.X, b) && time.Since(a.askedAt) > pushPause {
 			a.askedAt, p.pushed = time.Now(), 0
@@ -222,7 +224,7 @@ func (a *arbiter) physicalMove(pt win.Point) bool {
 	if crossed && a.stayInGames && win.FullScreen() {
 		p.pushed, crossed = 0, false
 	}
-	if a.connected && p.buttons == 0 && crossed {
+	if a.open() && p.buttons == 0 && crossed {
 		a.goAway(b, func() {}, func() {})
 		return true
 	}
@@ -404,6 +406,10 @@ func has(m map[uint16]event, k uint16) bool { _, ok := m[k]; return ok }
 func (a *arbiter) remoteEnter(y float64) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.paused { // an older program, or one that has not heard of it yet
+		a.leave(y)
+		return
+	}
 	b := win.VirtualScreen()
 	x := b.Left
 	if a.peerRight {
@@ -500,13 +506,33 @@ func (a *arbiter) remoteInput(e event) {
 	a.push(remote, e)
 }
 
+// open reports whether people may cross between the computers. The caller
+// holds mu.
+func (a *arbiter) open() bool { return a.connected && !a.paused && !a.farPaused }
+
+// setPaused keeps both people on their own computers, and sends them home first.
+func (a *arbiter) setPaused(on bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.paused = on
+	if !on {
+		return
+	}
+	if a.away {
+		a.recall()
+	}
+	if a.present {
+		a.leaveRemote(heightFraction(a.p[remote].pos.Y, win.VirtualScreen()))
+	}
+}
+
 func (a *arbiter) setConnected(on bool) {
 	if !on {
 		a.comeBack(0.5)
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.connected = on
+	a.connected, a.farPaused = on, false
 	if !on && a.present {
 		a.dropRemote()
 	}
@@ -532,7 +558,7 @@ func (a *arbiter) carryAway(serial uint32, before, after func()) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	p := &a.p[local]
-	if a.away || !a.connected || a.cursorOwner != local || p.buttons != 1 || p.pending != 0 {
+	if a.away || !a.open() || a.cursorOwner != local || p.buttons != 1 || p.pending != 0 {
 		return false
 	}
 	a.goAway(win.VirtualScreen(), before, after)

@@ -251,7 +251,7 @@ func TestDesktop(t *testing.T) {
 		// Only this computer, or Windows opens a firewall question that takes the
 		// focus and receives the typed letters.
 		bind: "127.0.0.1"}
-	n, err := startNode(cfg, true)
+	n, err := startNode(cfg, true, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

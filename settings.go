@@ -32,6 +32,9 @@ type settings struct {
 	apply   func(config) // takes over what can change while running
 	restart func()       // starts the program again, for everything else
 	launch  func(url string) error
+	pause   func(on bool)
+	update  func() error // takes over the other computer's newer program
+	version string
 	auto    interface { // starting with Windows
 		enabled() bool
 		set(on bool) error
@@ -53,6 +56,11 @@ type live struct {
 	Present   bool             `json:"present"` // the guest is on this one
 	Them      [2]float64       `json:"them"`
 	Files     []map[string]any `json:"files"`
+	Paused    bool             `json:"paused"`
+	FarPaused bool             `json:"farPaused"` // the guest wants nobody to cross
+	Odd       bool             `json:"odd"`       // the other program is too different to work with
+	Update    updateState      `json:"update"`
+	Peer      string           `json:"peer"`
 }
 
 const settingsIdle = time.Minute // the page is gone when nothing has listened for this long
@@ -120,6 +128,30 @@ func (s *settings) save(c config) (restart bool, err error) {
 	return false, nil
 }
 
+// learn replaces the address of the other computer after it was found at a new
+// one. An empty address stays empty: then the program looks for it every time.
+func (s *settings) learn(address string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, err := readConfig(s.path)
+	if err != nil || c.Peer == "" || c.Peer == address {
+		return
+	}
+	c.Peer = address
+	if err := c.write(s.path); err != nil {
+		log.Printf("nova adresa nije sačuvana: %v", err)
+		return
+	}
+	s.cfg.Peer = address
+	log.Printf("drugi računar sada ima adresu %s, zapamtio sam je", address)
+}
+
+func (s *settings) peer() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cfg.Peer
+}
+
 // settingsServer answers one settings window.
 type settingsServer struct {
 	*settings
@@ -134,6 +166,8 @@ func (p *settingsServer) handler() http.Handler {
 	private.HandleFunc("GET /alive", p.alive)
 	private.HandleFunc("POST /save", p.saved)
 	private.HandleFunc("POST /autostart", p.autostarted)
+	private.HandleFunc("POST /pause", p.pausing)
+	private.HandleFunc("POST /update", p.updating)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Cache-Control", "no-store")
@@ -173,7 +207,25 @@ func (p *settingsServer) state(w http.ResponseWriter, _ *http.Request) {
 	p.mu.Lock()
 	running := p.cfg
 	p.mu.Unlock()
-	reply(w, http.StatusOK, map[string]any{"config": c, "running": running, "ips": localIPs(), "computer": config{}.name(), "autostart": p.auto.enabled()})
+	reply(w, http.StatusOK, map[string]any{"config": c, "running": running, "ips": localIPs(), "computer": config{}.name(), "autostart": p.auto.enabled(), "version": p.version})
+}
+
+func (p *settingsServer) pausing(w http.ResponseWriter, r *http.Request) {
+	var want struct{ On *bool }
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&want); err != nil || want.On == nil {
+		reply(w, http.StatusBadRequest, map[string]any{"error": "nije jasno da li da se uključi"})
+		return
+	}
+	p.pause(*want.On)
+	reply(w, http.StatusOK, map[string]any{"paused": *want.On})
+}
+
+func (p *settingsServer) updating(w http.ResponseWriter, _ *http.Request) {
+	if err := p.update(); err != nil {
+		reply(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	reply(w, http.StatusOK, map[string]any{})
 }
 
 func (p *settingsServer) autostarted(w http.ResponseWriter, r *http.Request) {
@@ -217,7 +269,9 @@ func (p *settingsServer) alive(w http.ResponseWriter, r *http.Request) {
 	defer t.Stop()
 	var last []byte
 	for {
-		if now, _ := json.Marshal(p.live()); !bytes.Equal(now, last) {
+		v := p.live()
+		v.Peer = p.peer()
+		if now, _ := json.Marshal(v); !bytes.Equal(now, last) {
 			last = now
 			if _, err := w.Write(append(now, '\n')); err != nil || out.Flush() != nil {
 				return

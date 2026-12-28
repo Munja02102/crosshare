@@ -81,7 +81,7 @@ func TestBench(t *testing.T) {
 	defer runtime.UnlockOSThread()
 	winA, winB := openWindow(t, "CSTestA"), openWindow(t, "CSTestB")
 	cfg := config{Port: 23999, PeerSide: "right", Key: "desktop-test-key-123", CursorColor: "#ff5a1f", MyColor: "#2f9bff", PrefetchMB: 100, EdgePush: 50, bind: "127.0.0.1"}
-	n, err := startNode(cfg, true)
+	n, err := startNode(cfg, true, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

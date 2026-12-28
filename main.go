@@ -25,7 +25,12 @@ func main() {
 	restarted := flag.Bool("restarted", false, "čeka da se prethodni primerak ugasi; program ga sam koristi")
 	helper := flag.Bool("drag", false, "pomaže pri prevlačenju fajlova; program ga sam pokreće")
 	reopen := flag.Bool("settings", false, "odmah otvara podešavanja")
+	version := flag.Bool("version", false, "ispisuje verziju; program tako proverava novu verziju")
 	flag.Parse()
+	if *version {
+		fmt.Println(buildTime())
+		return
+	}
 	if *helper {
 		runDragHelper(os.Stdin, os.Stdout)
 		return
@@ -58,28 +63,44 @@ func main() {
 	if err != nil {
 		fatal(err.Error())
 	}
-	n, err := startNode(cfg, false)
+	exe, err := os.Executable() // still this name after an update has renamed the file
 	if err != nil {
 		fatal(err.Error())
 	}
-	color, _ := parseColor(cfg.CursorColor)
-	var again atomic.Bool
+	go forgetOldProgram(exe)
 	auto, err := newAutostart(*path)
 	if err != nil {
 		fatal(err.Error())
 	}
-	set := &settings{path: *path, cfg: cfg, launch: openPage, live: n.live, auto: auto}
-	t := startTray(color, func() {
-		if err := con.open(); err != nil {
-			log.Printf("konzola nije mogla da se otvori: %v", err)
-		}
-	}, func() {
-		go func() {
-			if err := set.open(); err != nil {
-				log.Printf("podešavanja nisu mogla da se otvore: %v", err)
+	set := &settings{path: *path, cfg: cfg, launch: openPage, auto: auto}
+	n, err := startNode(cfg, false, set.learn)
+	if err != nil {
+		fatal(err.Error())
+	}
+	color, _ := parseColor(cfg.CursorColor)
+	var again, updated atomic.Bool
+	set.live, set.pause, set.update, set.version = n.live, n.setPaused, n.up.accept, n.up.mine.version()
+	t := startTray(color, trayActions{
+		console: func() {
+			if err := con.open(); err != nil {
+				log.Printf("konzola nije mogla da se otvori: %v", err)
 			}
-		}()
-	}, quit)
+		},
+		settings: func() {
+			go func() {
+				if err := set.open(); err != nil {
+					log.Printf("podešavanja nisu mogla da se otvore: %v", err)
+				}
+			}()
+		},
+		pause: n.setPaused,
+		update: func() {
+			go n.up.accept()
+			go set.open() // shows how it goes
+		},
+		stop: quit,
+	})
+	n.up.ready(t.offer, func() { updated.Store(true); again.Store(true); quit() })
 	set.apply = func(c config) {
 		n.apply(c)
 		color, _ := parseColor(c.CursorColor)
@@ -90,7 +111,7 @@ func main() {
 	if *reopen {
 		go set.open()
 	}
-	n.onStatus(t.setConnected)
+	n.onStatus(func(connected bool) { t.set(connected, n.paused.Load()) })
 
 	log.Printf("ovaj računar čeka vezu na portu %d (IP: %s)", cfg.Port, strings.Join(localIPs(), ", "))
 	if cfg.Peer != "" {
@@ -101,10 +122,9 @@ func main() {
 		fmt.Fprintf(con, `
 Napravljen je %s
   1. kopiraj crosshare.exe i ovaj config.json na drugi računar (key mora biti isti)
-  2. na svakom računaru u "peer" upiši IP adresu DRUGOG računara (ovaj je %s)
-  3. "peer_side" kaže gde je drugi monitor: na jednom računaru "right", na drugom "left"
-Najlakše je kroz podešavanja: desni klik na ikonu pored sata, pa Podešavanja.
-Ako menjaš sam fajl, posle toga zaustavi program i ponovo ga pokreni.
+  2. pokreni program na oba, pa se računari sami nađu
+Ako se ne nađu, desni klik na ikonu pored sata, pa Podešavanja, i tamo
+upiši IP adresu drugog računara (ovaj je %s).
 `, *path, strings.Join(localIPs(), " ili "))
 		con.open()
 	}
@@ -115,12 +135,15 @@ Ako menjaš sam fajl, posle toga zaustavi program i ponovo ga pokreni.
 	n.stop()
 	con.close()
 	if again.Load() {
-		exe, err := os.Executable()
-		if err == nil {
-			err = exec.Command(exe, "-restarted", "-settings", "-config", *path).Start()
+		start := func() error { return exec.Command(exe, "-restarted", "-settings", "-config", *path).Start() }
+		err := start()
+		if err != nil && updated.Load() {
+			if err = undoUpdate(exe); err == nil {
+				err = start()
+			}
 		}
 		if err != nil {
-			fatal("Podešavanja su sačuvana, ali program nije mogao sam ponovo da se pokrene: " + err.Error())
+			fatal("Sve je sačuvano, ali program nije mogao sam ponovo da se pokrene: " + err.Error())
 		}
 	}
 }

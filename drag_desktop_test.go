@@ -63,7 +63,7 @@ func TestDragDesktop(t *testing.T) {
 	start := win.CursorPos()
 	cfg := defaultConfig()
 	cfg.Port, cfg.Key, cfg.bind = 23998, "desktop-test-key-123", "127.0.0.1"
-	n, err := startNode(cfg, true)
+	n, err := startNode(cfg, true, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

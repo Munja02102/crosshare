@@ -26,7 +26,8 @@ button, input { font: inherit; color: inherit; }
 
 #stage { position: absolute; inset: 0; width: 100%; height: 100%; }
 .ready .paint { transition: fill .5s; }
-#string { fill: none; stroke: var(--black); stroke-width: 6; }
+#string { fill: none; stroke: var(--black); stroke-width: 6; transition: stroke-width .35s cubic-bezier(.3, 1.6, .6, 1); }
+.paused #string { stroke-width: 34; }
 
 /* ---- the halves ---- */
 #halves { position: relative; display: grid; grid-template-columns: 1fr 1fr; }
@@ -102,17 +103,24 @@ input[type=range]:hover::-webkit-slider-thumb { transform: scale(1.2); }
 }
 #pull b { font-size: 34px; line-height: 32px; font-weight: 600; }
 #pull small { font-size: 12px; line-height: 14px; }
-#pull:focus-visible, #swap:focus-visible { outline: 3px solid #fff; outline-offset: -8px; }
-#swap { width: 44px; height: 44px; padding: 0; display: grid; place-content: center; border: 0; border-radius: 50%; background: var(--black); color: #fff; cursor: pointer; }
+#pull:focus-visible, .round:focus-visible { outline: 3px solid #fff; outline-offset: -8px; }
+.round { width: 44px; height: 44px; padding: 0; display: grid; place-content: center; border: 0; border-radius: 50%; background: var(--black); color: #fff; cursor: pointer; }
 #swap svg { transition: transform .4s; }
 #swap:hover svg { transform: rotate(180deg); }
 #tip { padding: 5px 12px; border-radius: 14px; background: var(--black); color: #fff; font-size: 13px; white-space: nowrap; opacity: 0; transition: opacity .2s; pointer-events: none; }
 #edge:hover #tip, #edge:focus-within #tip, #edge.pulling #tip { opacity: 1; }
 
+.round:hover { background: #333; }
+#pause .go, .paused #pause .stop { display: none; }
+.paused #pause .go { display: block; }
+.paused #pause { background: #fff; color: var(--black); }
+
 /* ---- files ---- */
 footer { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 30px; height: 74px; padding: 0 48px; background: var(--black); color: #fff; --ink: #fff; overflow: hidden; }
 footer label { display: inline-flex; align-items: center; gap: 10px; margin: 0; font-weight: 400; }
 footer .box { height: 34px; padding-top: 2px; text-align: center; }
+#news { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 0 48px; background: #fff; color: var(--black); --ink: var(--black); --field: #fff; font-weight: 600; transform: translateY(100%); visibility: hidden; transition: transform .35s cubic-bezier(.3, 0, .1, 1), visibility .35s; }
+#news.on { transform: none; visibility: visible; }
 #lane { position: absolute; inset: 0; background: var(--black); transform: translateY(100%); transition: transform .35s cubic-bezier(.3, 0, .1, 1); }
 #lane.on { transform: none; }
 .parcel { position: absolute; top: 15px; height: 44px; display: flex; align-items: center; gap: 12px; max-width: 46%; padding: 0 20px; border-radius: 22px; font-weight: 600; white-space: nowrap; transition: left .12s linear; }
@@ -182,6 +190,7 @@ footer .box { height: 34px; padding-top: 2px; text-align: center; }
         </div>
       </div>
       <label class="switch"><input type="checkbox" id="show_names">Ime gosta pored njegovog miša</label>
+      <label class="switch"><input type="checkbox" id="discover">Sam nađi drugi računar u mreži</label>
       <form id="link" novalidate>
         <div><label for="peer">IP adresa</label><input class="box" id="peer" spellcheck="false" autocomplete="off" placeholder="samo čekaj vezu"></div>
         <div><label for="port">Port</label><input class="box" type="number" id="port" min="1" max="65535" required></div>
@@ -199,12 +208,14 @@ footer .box { height: 34px; padding-top: 2px; text-align: center; }
 <div id="edge">
   <div id="tip">Povuci ivicu: što jače, to se teže prelazi</div>
   <button type="button" id="pull" class="big" role="slider" aria-label="Otpor ivice, u pikselima" aria-valuemin="0" aria-valuemax="400"><b>50</b><small>px otpora</small></button>
-  <button type="button" id="swap" aria-label="Zameni strane"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h15l-4-4M20 16H5l4 4"/></svg></button>
+  <button type="button" class="round" id="swap" aria-label="Zameni strane" title="Zameni strane"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h15l-4-4M20 16H5l4 4"/></svg></button>
+  <button type="button" class="round" id="pause" aria-label="Pauza, miševi ne prelaze" title="Pauza: miševi ne prelaze" aria-pressed="false"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path class="stop" d="M6 5h4v14H6zM14 5h4v14h-4z"/><path class="go" d="M8 5l11 7-11 7z"/></svg></button>
 </div>
 
 <footer>
   <span>Prevuci fajl preko ivice, ili ga kopiraj ovde i pastuj tamo.</span>
   <label>Odmah šalji fajlove do <input class="box w2" type="number" id="prefetch_mb" min="0" max="1000000" required> MB</label>
+  <div id="news" role="status"><span></span><button type="button" class="solid" id="update">Ažuriraj</button></div>
   <div id="lane" aria-live="off"></div>
 </footer>
 <div id="say" role="alert"></div>
@@ -257,7 +268,7 @@ let running = false
 function wake() { if (!running) { running = true; requestAnimationFrame(frame) } }
 
 function pluck(y, force) {
-  if (calm.matches) return
+  if (calm.matches || now.paused || now.farPaused) return
   const c = y * (N - 1)
   for (let i = 1; i < N - 1; i++) speed[i] += force * Math.exp(-((i - c) ** 2) / 14)
   wake()
@@ -372,7 +383,7 @@ $('pull').addEventListener('keydown', e => {
 // ---- settings ----
 
 // These work at once and save themselves.
-const light = ['name', 'cursor_size', 'my_ghost_color', 'stay_in_games', 'cursor_color', 'show_names', 'prefetch_mb']
+const light = ['name', 'cursor_size', 'my_ghost_color', 'stay_in_games', 'cursor_color', 'show_names', 'discover', 'prefetch_mb']
 // These need a new connection, so they wait for the button.
 const heavy = ['peer', 'port', 'key']
 const value = e => e.type === 'checkbox' ? e.checked : e.type === 'number' ? e.valueAsNumber : e.value.trim()
@@ -382,7 +393,9 @@ function later() { clearTimeout(timer); timer = setTimeout(save, 220) }
 
 async function save(more) {
   clearTimeout(timer)
-  const c = { ...saved, ...more }
+  // Only what this window changes: the program may learn a new address meanwhile.
+  const c = { ...more }
+  for (const k of [...light, 'edge_push_px', 'peer_side']) c[k] = saved[k]
   let a, ok = false
   try {
     const r = await ask('/save', c)
@@ -403,6 +416,7 @@ function show(id) {
   else if (document.activeElement !== e) e.value = v
   const twin = document.querySelector(`[data-for=${id}]`)
   if (twin) twin.value = typeof v === 'string' ? v.toLowerCase() : v
+  if (id === 'discover') $('peer').placeholder = v ? 'program ga traži sam' : 'samo čekaj vezu'
   if (id === 'cursor_size') {
     const s = $('true-size').firstElementChild // in real pixels, as the program draws it
     s.style.width = s.style.height = v / devicePixelRatio + 'px'
@@ -470,6 +484,19 @@ $('swap').onclick = () => {
   timer = setTimeout(save, 1600)
 }
 
+$('pause').onclick = async () => {
+  const on = !now.paused
+  try { if (!(await ask('/pause', { on })).ok) throw 0 } catch { if (!ended) say('Pauza nije promenjena, program ne odgovara.') }
+}
+$('update').onclick = async () => {
+  $('update').disabled = true
+  try {
+    const r = await ask('/update', {})
+    if (!r.ok) say('Ne može: ' + (await r.json()).error)
+  } catch { if (!ended) say('Program ne odgovara.') }
+  $('update').disabled = false
+}
+
 let sayTimer = 0
 function say(text, stay) {
   $('say').textContent = text
@@ -501,10 +528,27 @@ function update(v) {
   if (v.connected !== before.connected) { paint(); if (v.connected) pluck(.3, 9) }
   if (v.away !== before.away) pluck(v.me[1], (v.away === swapped() ? -1 : 1) * 9)
   if (v.present !== before.present) pluck(v.them[1], (v.present === swapped() ? 1 : -1) * 9)
-  text($('status'), v.connected ? `Povezano${v.delay ? `, ${v.delay.toLocaleString('sr-Latn')} ms` : ''}` : 'Čekam drugi računar')
+  const news = v.update || {}
+  document.body.classList.toggle('paused', v.paused || v.farPaused)
+  $('pause').setAttribute('aria-pressed', v.paused)
+  $('pause').title = v.paused ? 'Nastavi posle pauze' : 'Pauza: miševi ne prelaze'
+  if (before.paused && !v.paused && !v.farPaused) pluck(.45, 9)
+  text($('status'), v.odd ? 'Različite verzije' : v.paused ? 'Pauza' : v.farPaused ? 'Gost je uključio pauzu' :
+    v.connected ? `Povezano${v.delay ? `, ${v.delay.toLocaleString('sr-Latn')} ms` : ''}` : saved.discover ? 'Tražim drugi računar' : 'Čekam drugi računar')
+  // The program has found the other computer at a new address.
+  if (v.peer !== saved.peer) {
+    if (value($('peer')) === saved.peer) $('peer').value = v.peer
+    saved.peer = v.peer
+  }
+  const who = v.guest || 'Drugi računar'
+  text($('news').firstElementChild, news.state === 'loading' ? 'Preuzimam novu verziju programa…' :
+    news.failed ? 'Ažuriranje nije uspelo: ' + news.failed : news.state === 'offer' ? `${who} ima noviju verziju programa, od ${news.version}` : $('news').firstElementChild.textContent)
+  text($('update'), news.failed ? 'Pokušaj ponovo' : 'Ažuriraj')
+  $('update').hidden = news.state !== 'offer'
+  $('news').classList.toggle('on', news.state === 'offer' || news.state === 'loading')
   if (text($('guest-name'), v.connected ? v.guest || 'Gost' : 'Nema ga')) fit()
   text($('me-now'), v.away ? 'Sada radiš na drugom računaru.' : 'Klikni na ime da ga promeniš.')
-  text($('guest-now'), !v.connected ? 'Pokreni CrosShare i na drugom računaru.' : v.present ? 'Sada radi na tvom računaru.' : 'Radi na svom računaru.')
+  text($('guest-now'), !v.connected ? 'Pokreni CrosShare i na drugom računaru.' : (v.present ? 'Sada radi na tvom računaru.' : 'Radi na svom računaru.') + (news.state === 'older' ? ' Ima stariju verziju programa, neka klikne Ažuriraj.' : ''))
   parcels(v.files || [])
   wake()
 }
@@ -551,6 +595,10 @@ async function listen() {
       if (lines.length) update(JSON.parse(lines[lines.length - 1]))
     }
   } catch { }
+  if (now.update?.state === 'loading') {
+    end('Program se ažurira. Prozor će se sam otvoriti.')
+    return setTimeout(() => close(), 1500)
+  }
   end('Program više ne radi ili je otvoren novi prozor. Podešavanja su u ikoni pored sata.')
 }
 
@@ -560,7 +608,7 @@ async function start() {
     saved = a.config
     $('name').placeholder = a.computer
     $('autostart').checked = a.autostart
-    $('ips').textContent = a.ips?.join(', ') || 'bez mreže'
+    $('ips').textContent = `${a.ips?.join(', ') || 'bez mreže'}, verzija ${a.version}`
   } catch { return end('Otvori Podešavanja ponovo iz ikone pored sata.') }
   for (const id of light) show(id)
   for (const id of heavy) $(id).value = saved[id]

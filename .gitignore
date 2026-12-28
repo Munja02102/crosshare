@@ -4,6 +4,8 @@ config.json.tmp
 
 # Izgrađeni program
 *.exe
+*.exe.old
+*.exe.new
 
 # Radna kopija dev grane (git worktree)
 /dev/

@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -43,7 +44,7 @@ func testSettings(t *testing.T) (s *settings, open func() settingsWindow, applie
 	c := defaultConfig()
 	c.Key = "settings-test-key-123"
 	applied, restarts = make(chan config, 5), make(chan bool, 5)
-	s = &settings{auto: &fakeAutostart{}, path: filepath.Join(t.TempDir(), "config.json"), cfg: c,
+	s = &settings{auto: &fakeAutostart{}, pause: func(bool) {}, update: func() error { return nil }, version: "probna", path: filepath.Join(t.TempDir(), "config.json"), cfg: c,
 		live: func() live { return live{Connected: true} }, apply: func(c config) { applied <- c }, restart: func() { restarts <- true }}
 	if err := c.write(s.path); err != nil {
 		t.Fatal(err)
@@ -242,6 +243,13 @@ func TestSettingsPreview(t *testing.T) {
 	}
 	s, _, applied, restarts := testSettings(t)
 	start := time.Now()
+	var paused, loading atomic.Bool
+	s.pause = paused.Store
+	s.update = func() error {
+		loading.Store(true)
+		time.AfterFunc(3*time.Second, func() { restarts <- true })
+		return nil
+	}
 	s.live = func() live {
 		// Two people who walk around, cross over, and send a file now and then.
 		at := time.Since(start).Seconds()
@@ -252,6 +260,15 @@ func TestSettingsPreview(t *testing.T) {
 		v.Me = [2]float64{.5 + .4*math.Sin(at*.5), .5 + .3*math.Cos(at*.7)}
 		v.Them = [2]float64{.5 + .4*math.Cos(at*.4), .5 + .35*math.Sin(at*.6)}
 		v.Away, v.Present = v.Connected && int(at)/9%2 == 1, v.Connected && int(at)/13%2 == 1
+		if v.Paused = paused.Load(); v.Paused {
+			v.Away, v.Present = false, false
+		}
+		if v.Connected && at > 12 {
+			v.Update = updateState{State: "offer", Version: "28.12.2026. 11:05"}
+			if loading.Load() {
+				v.Update.State = "loading"
+			}
+		}
 		if part := math.Mod(at, 14) / 9; v.Connected && part < 1.2 {
 			v.Files = append(v.Files, map[string]any{"id": 1, "out": int(at)/14%2 == 0, "name": "letovanje 2026.zip", "files": 1, "total": 840_000_000, "done": int(840e6 * min(part, 1))})
 		}
@@ -275,6 +292,7 @@ func TestSettingsPreview(t *testing.T) {
 			fmt.Printf("applied %+v\n", c)
 		case <-restarts:
 			fmt.Println("restart")
+			s.close()
 			return
 		case <-time.After(time.Second):
 			c, err := net.Dial("tcp", addr)

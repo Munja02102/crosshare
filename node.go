@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,11 +37,13 @@ type config struct {
 	Name        string `json:"name"`           // who I am; empty means the name of the computer
 	ShowNames   bool   `json:"show_names"`     // the other person's name next to their cursor
 	StayInGames bool   `json:"stay_in_games"`  // no crossing while a program covers the whole screen
-	bind        string // address to listen on; empty means all
+	Discover    bool   `json:"discover"`       // look for the other computer on the network
+
+	bind string // address to listen on; empty means all
 }
 
 func defaultConfig() config {
-	return config{Port: 23000, PeerSide: "right", CursorColor: "#ff5a1f", MyColor: "#2f9bff", PrefetchMB: 100, EdgePush: 50, CursorSize: arrowSize, ShowNames: true}
+	return config{Port: 23000, PeerSide: "right", CursorColor: "#ff5a1f", MyColor: "#2f9bff", PrefetchMB: 100, EdgePush: 50, CursorSize: arrowSize, ShowNames: true, Discover: true}
 }
 
 // loadConfig reads the config, or makes one with a new key if there is none.
@@ -180,6 +183,13 @@ type node struct {
 	temp   string
 
 	drag *dragger
+	find *finder // nil if the network does not allow it
+	up   *updater
+
+	discover atomic.Bool
+	paused   atomic.Bool
+	odd      atomic.Bool          // the other computer is there, with a different protocol
+	learned  func(address string) // the other computer has a new address
 
 	prefetch atomic.Int64 // MB
 	lookMu   sync.Mutex
@@ -200,7 +210,7 @@ type guest struct {
 	Screen win.Point `json:"screen"`
 }
 
-func startNode(cfg config, acceptTest bool) (*node, error) {
+func startNode(cfg config, acceptTest bool, learned func(address string)) (*node, error) {
 	tc, err := tlsConfig(cfg.Key)
 	if err != nil {
 		return nil, err
@@ -236,6 +246,10 @@ func startNode(cfg config, acceptTest bool) (*node, error) {
 	a.redraw = n.over.redraw
 	n.prefetch.Store(cfg.PrefetchMB)
 	n.mine = cfg
+	n.learned = learned
+	n.discover.Store(cfg.Discover)
+	exe, _ := os.Executable()
+	n.up = newUpdater(exe, n.link.program)
 	n.over.change(func(k *look) { k.names = cfg.ShowNames })
 	a.stayInGames = cfg.StayInGames
 	n.files = newTransfers(n.temp, n.link.bulk)
@@ -264,6 +278,8 @@ func startNode(cfg config, acceptTest bool) (*node, error) {
 		a.mu.Unlock()
 		a.setConnected(true)
 		n.sendLook()
+		n.sendPause()
+		n.up.connected()
 		side := "levo"
 		if right {
 			side = "desno"
@@ -275,8 +291,18 @@ func startNode(cfg config, acceptTest bool) (*node, error) {
 		a.setConnected(false)
 		n.files.fail()
 		n.drag.send(dragFail, nil)
+		n.up.disconnected()
 		n.report(false)
 		log.Print("veza je prekinuta")
+	}
+	n.link.onOdd = func(on bool) {
+		n.odd.Store(on)
+		if on {
+			log.Print("drugi računar ima drugačiju verziju programa, pa mogu samo da razmene program")
+			n.up.connected()
+		} else {
+			n.up.disconnected()
+		}
 	}
 	go a.run()
 	if err := startHooks(a, acceptTest); err != nil {
@@ -285,10 +311,52 @@ func startNode(cfg config, acceptTest bool) (*node, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	n.cancel = cancel
 	go n.link.listen(n.ln)
+	n.link.reached = n.reached
 	if cfg.Peer != "" {
 		go n.link.dial(ctx, net.JoinHostPort(cfg.Peer, strconv.Itoa(cfg.Port)))
 	}
+	n.find, err = startFinder(ctx, cfg.Key, n.link.me.node, cfg.bind, cfg.Port, func() bool { return n.discover.Load() && !n.link.busy() })
+	if err != nil {
+		log.Printf("drugi računar neću moći sam da nađem: %v", err)
+	} else {
+		go n.link.dialAny(ctx, func() []string {
+			// The address from the config is being tried already.
+			return slices.DeleteFunc(n.find.found(), func(a string) bool { return a == net.JoinHostPort(cfg.Peer, strconv.Itoa(cfg.Port)) })
+		})
+	}
 	return n, nil
+}
+
+// reached notes an address at which the other computer answered, so that it
+// works next time even where computers cannot find each other.
+func (n *node) reached(address string) {
+	host, _, err := net.SplitHostPort(address)
+	if err == nil && n.learned != nil {
+		n.learned(host)
+	}
+}
+
+// setPaused stops people from crossing, or allows it again.
+func (n *node) setPaused(on bool) {
+	if n.paused.Swap(on) == on {
+		return
+	}
+	n.arb.setPaused(on)
+	n.sendPause()
+	if on {
+		log.Print("pauza: miševi ne prelaze, a kopiranje i dalje radi")
+	} else {
+		log.Print("pauza je završena")
+	}
+	n.report(n.link.session() != nil)
+}
+
+func (n *node) sendPause() {
+	b := byte(0)
+	if n.paused.Load() {
+		b = 1
+	}
+	n.link.input(frame{msgPause, []byte{b}})
 }
 
 // apply takes over the settings that do not need a new connection.
@@ -297,6 +365,7 @@ func (n *node) apply(c config) {
 	n.arb.edgePush, n.arb.stayInGames = c.EdgePush, c.StayInGames
 	n.arb.mu.Unlock()
 	n.prefetch.Store(c.PrefetchMB)
+	n.discover.Store(c.Discover)
 	rc, _ := parseColor(c.CursorColor)
 	lc, _ := parseColor(c.MyColor)
 	n.over.change(func(k *look) { k.remote, k.local = rc, lc })
@@ -351,6 +420,7 @@ func (n *node) live() (v live) {
 	v.Guest = n.guest.Name
 	n.lookMu.Unlock()
 	v.Files = n.files.active()
+	v.Paused, v.Odd, v.Update = n.paused.Load(), n.odd.Load(), n.up.state()
 	place := func(p win.Point, r win.Rect) [2]float64 {
 		part := func(at, from, to int32) float64 {
 			return math.Round(float64(at-from)/float64(max(to-from-1, 1))*1000) / 1000
@@ -360,7 +430,7 @@ func (n *node) live() (v live) {
 	a, b := n.arb, win.VirtualScreen()
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	v.Away, v.Present = a.away, a.present
+	v.Away, v.Present, v.FarPaused = a.away, a.present, a.farPaused
 	v.Them = place(a.p[remote].pos, b)
 	switch {
 	case a.away:
@@ -493,6 +563,14 @@ func (n *node) frame(f frame) {
 		if len(f.body) == 4 {
 			n.arb.remoteCarries(binary.BigEndian.Uint32(f.body))
 		}
+	case msgPause:
+		if len(f.body) > 0 {
+			n.arb.mu.Lock()
+			n.arb.farPaused = f.body[0] != 0
+			n.arb.mu.Unlock()
+		}
+	case msgVersion, msgProgramAsk, msgProgram:
+		n.up.frame(f)
 	case msgRead:
 		go n.files.serveRead(f.body)
 	case msgChunk:

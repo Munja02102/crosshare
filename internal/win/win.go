@@ -389,6 +389,8 @@ const (
 	WM_APP             = 0x8000
 	WM_TIMER           = 0x0113
 
+	NIN_BALLOONUSERCLICK = 0x0405
+
 	WH_KEYBOARD_LL = 13
 	WH_MOUSE_LL    = 14
 )

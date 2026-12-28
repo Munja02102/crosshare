@@ -19,17 +19,29 @@ const (
 type tray struct {
 	icon      win.Tray
 	connected atomic.Bool
+	paused    atomic.Bool
+	newer     atomic.Bool    // the other computer has a newer program
 	on        atomic.Uintptr // the coloured icon
+	still     atomic.Uintptr // the same with the sign for a pause
 }
 
-func startTray(color [3]byte, open, settings, stop func()) *tray {
+type trayActions struct {
+	console, settings, update, stop func()
+	pause                           func(on bool)
+}
+
+func startTray(color [3]byte, do trayActions) *tray {
 	t := &tray{}
-	t.on.Store(trayIcon(color))
+	t.on.Store(trayIcon(color, false))
+	t.still.Store(trayIcon(color, true))
 	ready := make(chan struct{})
 	go func() {
 		runtime.LockOSThread()
-		off := trayIcon([3]byte{0x8a, 0x8a, 0x8a})
+		off := trayIcon([3]byte{0x8a, 0x8a, 0x8a}, false)
 		look := func() (uintptr, string) {
+			if t.paused.Load() {
+				return t.still.Load(), "CrosShare: pauza"
+			}
 			if t.connected.Load() {
 				return t.on.Load(), "CrosShare: povezano"
 			}
@@ -41,15 +53,22 @@ func startTray(color [3]byte, open, settings, stop func()) *tray {
 			case msgTray:
 				switch l {
 				case win.WM_LBUTTONUP:
-					open()
+					do.console()
+				case win.NIN_BALLOONUSERCLICK:
+					do.settings()
 				case win.WM_RBUTTONUP:
-					switch win.Menu(win.HWND(h), "&Prikaži konzolu", "Po&dešavanja", "&Zaustavi") {
-					case 1:
-						open()
-					case 2:
-						settings()
-					case 3:
-						stop()
+					paused := t.paused.Load()
+					items := []string{"&Prikaži konzolu", "Po&dešavanja", "Pa&uza: miševi ne prelaze"}
+					acts := []func(){do.console, do.settings, func() { do.pause(!paused) }}
+					if paused {
+						items[2] = "&Nastavi posle pauze"
+					}
+					if t.newer.Load() {
+						items, acts = append(items, "&Ažuriraj program"), append(acts, do.update)
+					}
+					items, acts = append(items, "&Zaustavi"), append(acts, do.stop)
+					if i := win.Menu(win.HWND(h), items...); i > 0 {
+						acts[i-1]()
 					}
 				}
 				return 0
@@ -78,18 +97,30 @@ func startTray(color [3]byte, open, settings, stop func()) *tray {
 	return t
 }
 
-func (t *tray) setConnected(on bool) {
-	t.connected.Store(on)
+func (t *tray) set(connected, paused bool) {
+	t.connected.Store(connected)
+	t.paused.Store(paused)
 	win.Post(t.icon.Hwnd, msgRefresh, 0, 0)
+}
+
+// offer tells the person about a newer program, or takes that back when the
+// version is empty.
+func (t *tray) offer(version string) {
+	t.newer.Store(version != "")
+	if version != "" {
+		t.icon.Notify(t.on.Load(), "CrosShare: ima nova verzija", "Drugi računar ima noviju verziju programa ("+version+"). Klikni ovde da je preuzmeš.")
+	}
 }
 
 func (t *tray) setColor(color [3]byte) {
-	t.on.Store(trayIcon(color))
+	t.on.Store(trayIcon(color, false))
+	t.still.Store(trayIcon(color, true))
 	win.Post(t.icon.Hwnd, msgRefresh, 0, 0)
 }
 
-// trayIcon is a white cursor on a coloured square with round corners.
-func trayIcon(color [3]byte) uintptr {
+// trayIcon is a white cursor, or two bars for a pause, on a coloured square with
+// round corners.
+func trayIcon(color [3]byte, paused bool) uintptr {
 	const n, radius, right, down = arrowSize, 8, 9, 2
 	white := arrow([3]byte{255, 255, 255}, arrowSize)
 	dst := make([]byte, n*n*4)
@@ -100,7 +131,11 @@ func trayIcon(color [3]byte) uintptr {
 				continue
 			}
 			alpha := 0 // of the cursor
-			if x >= right && y >= down {
+			if paused {
+				if y >= 10 && y < 30 && (x >= 11 && x < 17 || x >= 23 && x < 29) {
+					alpha = 255
+				}
+			} else if x >= right && y >= down {
 				alpha = int(white[((y-down)*n+x-right)*4+3])
 			}
 			i := (y*n + x) * 4
