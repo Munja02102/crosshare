@@ -29,6 +29,14 @@ func TestMain(m *testing.M) {
 		burn()
 		return
 	}
+	if os.Getenv("CROSSHARE_DRAG") != "" {
+		runDragHelper(os.Stdin, os.Stdout)
+		return
+	}
+	if f := os.Getenv("CROSSHARE_TEST_SOURCE"); f != "" {
+		dragSource(f)
+		return
+	}
 	if n := os.Getenv("CROSSHARE_HOLD"); n != "" {
 		hold(n)
 		return

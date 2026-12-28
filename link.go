@@ -20,6 +20,7 @@ import (
 	"net/netip"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -37,7 +38,11 @@ const (
 	msgEnter = 3 // the sender's person crosses to this computer
 	msgLeave = 4 // your person comes back to you
 	msgExit  = 5 // the sender's person went home by hotkey
-	msgLook  = 6 // how large the sender's person wants their cursor here; older versions ignore it
+
+	// Older versions ignore these.
+	msgLook = 6 // how the sender's person wants their cursor here, and who they are
+	msgDrag = 7 // the sender's person is carrying files; the offer with this number follows
+	msgPong = 8 // the answer to a ping
 
 	msgClip  = 10
 	msgOffer = 11
@@ -45,6 +50,8 @@ const (
 	msgFile  = 13
 	msgData  = 14
 	msgEnd   = 15
+	msgRead  = 16 // asks for part of a file
+	msgChunk = 17 // the part
 )
 
 const (
@@ -114,6 +121,12 @@ func newWire(c net.Conn) *wire {
 func (w *wire) close() { w.once.Do(func() { close(w.closed); w.c.Close() }) }
 
 func (w *wire) write(fs ...frame) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return writeFrames(w.c, fs...)
+}
+
+func writeFrames(w io.Writer, fs ...frame) error {
 	n := 0
 	for _, f := range fs {
 		n += 5 + len(f.body)
@@ -123,15 +136,15 @@ func (w *wire) write(fs ...frame) error {
 		b = binary.BigEndian.AppendUint32(b, uint32(len(f.body)))
 		b = append(append(b, f.typ), f.body...)
 	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	_, err := w.c.Write(b)
+	_, err := w.Write(b)
 	return err
 }
 
-func (w *wire) read() (frame, error) {
+func (w *wire) read() (frame, error) { return readFrame(w.r) }
+
+func readFrame(r io.Reader) (frame, error) {
 	var h [5]byte
-	if _, err := io.ReadFull(w.r, h[:]); err != nil {
+	if _, err := io.ReadFull(r, h[:]); err != nil {
 		return frame{}, err
 	}
 	n := binary.BigEndian.Uint32(h[:])
@@ -139,7 +152,7 @@ func (w *wire) read() (frame, error) {
 		return frame{}, fmt.Errorf("prevelika poruka: %d", n)
 	}
 	b := make([]byte, n)
-	_, err := io.ReadFull(w.r, b)
+	_, err := io.ReadFull(r, b)
 	return frame{h[4], b}, err
 }
 
@@ -167,6 +180,8 @@ func (w *wire) post(f frame) {
 	}
 }
 
+var started = time.Now()
+
 func (w *wire) pump() {
 	t := time.NewTicker(pingEvery)
 	defer t.Stop()
@@ -176,7 +191,7 @@ func (w *wire) pump() {
 		case <-w.closed:
 			return
 		case <-t.C:
-			w.post(frame{typ: msgPing})
+			w.post(frame{msgPing, binary.BigEndian.AppendUint64(nil, uint64(time.Since(started)))})
 		case <-w.kick:
 		}
 		// Some mice report 1000 times a second. Moves are added together and sent
@@ -286,6 +301,8 @@ type link struct {
 	onUp    func(peerRight bool)
 	onDown  func()
 	onFrame func(frame)
+
+	delay atomic.Int64 // of the network, there and back, in nanoseconds
 
 	mu     sync.Mutex
 	cur    *session // in use
@@ -570,7 +587,14 @@ func (l *link) serve(s *session) {
 		if gap := time.Since(waiting); gap > 2*pingEvery {
 			log.Printf("mreža ili drugi računar su zastali %.1f s", gap.Seconds())
 		}
-		if f.typ != msgPing {
+		switch f.typ {
+		case msgPing:
+			s.ctrl.post(frame{msgPong, f.body})
+		case msgPong:
+			if len(f.body) == 8 {
+				l.delay.Store(int64(time.Since(started)) - int64(binary.BigEndian.Uint64(f.body)))
+			}
+		default:
 			l.onFrame(f)
 		}
 	}

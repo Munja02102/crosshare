@@ -23,7 +23,12 @@ func main() {
 	path := flag.String("config", configPath(), "putanja do config.json")
 	viewer := flag.Bool("viewer", false, "samo prikazuje poruke; program ga sam pokreće")
 	restarted := flag.Bool("restarted", false, "čeka da se prethodni primerak ugasi; program ga sam koristi")
+	helper := flag.Bool("drag", false, "pomaže pri prevlačenju fajlova; program ga sam pokreće")
 	flag.Parse()
+	if *helper {
+		runDragHelper(os.Stdin, os.Stdout)
+		return
+	}
 	if *viewer {
 		runViewer()
 		return

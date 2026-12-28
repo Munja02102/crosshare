@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -21,7 +22,9 @@ type overlay struct {
 // look is how the two cursors are drawn on this screen.
 type look struct {
 	remote, local [3]byte
-	remoteSize    int32 // chosen by the other person, on their computer
+	remoteSize    int32  // chosen by the other person, on their computer
+	name          string // of the other person
+	names         bool   // show it
 }
 
 const (
@@ -32,13 +35,14 @@ const (
 )
 
 func startOverlay(a *arbiter, remoteColor, localColor [3]byte) *overlay {
-	o := &overlay{look: look{remoteColor, localColor, arrowSize}}
+	o := &overlay{look: look{remote: remoteColor, local: localColor, remoteSize: arrowSize}}
 	ready := make(chan struct{})
 	go func() {
 		runtime.LockOSThread()
 		win.PrioritizeThread(win.PriorityHigh)
 		var rem, loc win.HWND
 		var shown [2]bool
+		carrying := ""
 		place := func(i int, h win.HWND, show bool, p win.Point) {
 			if show {
 				// topmost, keep size, do not activate, show
@@ -52,12 +56,16 @@ func startOverlay(a *arbiter, remoteColor, localColor [3]byte) *overlay {
 			if m == win.WM_APP {
 				o.queued.Store(false)
 				v := a.view()
+				if v.carrying != carrying {
+					carrying = v.carrying
+					o.paint(rem, loc, carrying)
+				}
 				place(0, rem, v.showRemote, v.remotePos)
 				place(1, loc, v.showLocal, v.localPos)
 				return 0
 			}
 			if m == msgNewLook {
-				o.paint(rem, loc)
+				o.paint(rem, loc, carrying)
 				return 0
 			}
 			return win.DefProc(h, m, w, l)
@@ -67,7 +75,7 @@ func startOverlay(a *arbiter, remoteColor, localColor [3]byte) *overlay {
 		const ex = 0x80000 | 0x20 | 0x8 | 0x80 | 0x08000000
 		rem = win.Create(ex, "CrosShareCursor", "", 0x80000000, 0, 0, arrowSize, arrowSize, 0)
 		loc = win.Create(ex, "CrosShareCursor", "", 0x80000000, 0, 0, arrowSize, arrowSize, 0)
-		o.paint(rem, loc)
+		o.paint(rem, loc, carrying)
 		o.hwnd = rem
 		close(ready)
 		win.Loop()
@@ -77,11 +85,19 @@ func startOverlay(a *arbiter, remoteColor, localColor [3]byte) *overlay {
 }
 
 // paint gives both windows their pictures, and with them their sizes.
-func (o *overlay) paint(rem, loc win.HWND) {
+func (o *overlay) paint(rem, loc win.HWND, carrying string) {
 	o.mu.Lock()
 	k := o.look
 	o.mu.Unlock()
-	win.SetLayered(rem, k.remoteSize, k.remoteSize, arrow(k.remote, int(k.remoteSize)))
+	size := int(k.remoteSize)
+	w, h, picture := size, size, arrow(k.remote, size)
+	switch {
+	case carrying != "":
+		w, h, picture = withTag(picture, size, carrying, [3]byte{255, 255, 255}, [3]byte{20, 20, 20}, k.remote)
+	case k.names && k.name != "":
+		w, h, picture = withTag(picture, size, k.name, k.remote, ink(k.remote), [3]byte{255, 255, 255})
+	}
+	win.SetLayered(rem, int32(w), int32(h), picture)
 	win.SetLayered(loc, arrowSize, arrowSize, arrow(k.local, arrowSize))
 }
 
@@ -97,6 +113,66 @@ func (o *overlay) redraw() {
 	if o.queued.CompareAndSwap(false, true) {
 		win.Post(o.hwnd, win.WM_APP, 0, 0)
 	}
+}
+
+// ink is black or white, whichever can be read better on the colour.
+func ink(c [3]byte) [3]byte {
+	if 299*int(c[0])+587*int(c[1])+114*int(c[2]) > 140_000 {
+		return [3]byte{20, 20, 20}
+	}
+	return [3]byte{255, 255, 255}
+}
+
+// withTag puts a label with round ends under the arrow.
+func withTag(arrow []byte, size int, text string, back, ink, edge [3]byte) (w, h int, out []byte) {
+	tw, th, cover := win.TextMask(text, max(14, size*35/100))
+	if cover == nil {
+		return size, size, arrow
+	}
+	const border = 2
+	pad := th / 2
+	x0, y0 := size/2, size*80/100
+	pw, ph := tw+2*pad, th+4
+	w, h = max(size, x0+pw), max(size, y0+ph)
+	out = make([]byte, w*h*4)
+	r := float64(ph) / 2
+	for y := range ph {
+		for x := range pw {
+			// Distance from the line in the middle of the label.
+			cx, cy := float64(x)+.5, float64(y)+.5-r
+			dx := max(r-cx, cx-(float64(pw)-r), 0)
+			d := r - math.Sqrt(dx*dx+cy*cy)
+			a := min(max(d, 0), 1)
+			if a == 0 {
+				continue
+			}
+			c := back
+			mix := func(to [3]byte, part float64) {
+				for i := range c {
+					c[i] = byte(float64(c[i])*(1-part) + float64(to[i])*part)
+				}
+			}
+			mix(edge, min(max(border+.5-d, 0), 1))
+			if tx, ty := x-pad, y-2; tx >= 0 && tx < tw && ty >= 0 && ty < th {
+				mix(ink, float64(cover[ty*tw+tx])/255)
+			}
+			i := ((y+y0)*w + x + x0) * 4
+			for j := range 3 {
+				out[i+j] = byte(float64(c[2-j]) * a)
+			}
+			out[i+3] = byte(255 * a)
+		}
+	}
+	for y := range size { // the arrow lies on top
+		for x := range size {
+			s, i := (y*size+x)*4, (y*w+x)*4
+			rest := 255 - int(arrow[s+3])
+			for j := range 4 {
+				out[i+j] = byte(int(arrow[s+j]) + int(out[i+j])*rest/255)
+			}
+		}
+	}
+	return w, h, out
 }
 
 // arrow draws a cursor with a white edge in a square picture. At the usual size

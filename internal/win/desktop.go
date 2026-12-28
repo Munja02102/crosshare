@@ -52,6 +52,77 @@ func NoActivate(h HWND) bool {
 	return r&0x08000000 != 0
 }
 
+// FullScreen reports whether the active program covers a whole monitor, as
+// games and videos do. A maximized window does not count.
+func FullScreen() bool {
+	h := Foreground()
+	if h == 0 {
+		return false
+	}
+	switch className(h) {
+	case "Progman", "WorkerW", "Shell_TrayWnd":
+		return false
+	}
+	if style, _, _ := pGetWindowLongPtr.Call(uintptr(h), ^uintptr(15)); style&0x00C00000 == 0x00C00000 { // has a title bar
+		return false
+	}
+	m := struct {
+		size          uint32
+		monitor, work Rect
+		flags         uint32
+	}{size: 40}
+	mon, _, _ := pMonitorFromWindow.Call(uintptr(h), 2)
+	pGetMonitorInfo.Call(mon, uintptr(unsafe.Pointer(&m)))
+	r := WindowRect(h)
+	return r.Left <= m.monitor.Left && r.Top <= m.monitor.Top && r.Right >= m.monitor.Right && r.Bottom >= m.monitor.Bottom
+}
+
+var (
+	pMonitorFromWindow = user32.NewProc("MonitorFromWindow")
+	pGetMonitorInfo    = user32.NewProc("GetMonitorInfoW")
+	pCreateFont        = gdi32.NewProc("CreateFontW")
+	pGetTextExtent     = gdi32.NewProc("GetTextExtentPoint32W")
+	pTextOut           = gdi32.NewProc("TextOutW")
+	pSetTextColor      = gdi32.NewProc("SetTextColor")
+	pSetBkMode         = gdi32.NewProc("SetBkMode")
+)
+
+// TextMask draws one line of text and returns how much of every pixel it covers.
+func TextMask(text string, height int) (w, h int, cover []byte) {
+	u, err := syscall.UTF16FromString(text)
+	if err != nil || len(u) < 2 {
+		return 0, 0, nil
+	}
+	n := uintptr(len(u) - 1)
+	dc, _, _ := pCreateCompatibleDC.Call(0)
+	defer pDeleteDC.Call(dc)
+	font, _, _ := pCreateFont.Call(uintptr(-int32(height)), 0, 0, 0, 600, 0, 0, 0, 1, 0, 0, 4, 0, uintptr(unsafe.Pointer(utf16("Segoe UI")))) // 4: smooth, grey
+	defer pDeleteObject.Call(font)
+	oldFont, _, _ := pSelectObject.Call(dc, font)
+	defer pSelectObject.Call(dc, oldFont)
+	var size Point
+	pGetTextExtent.Call(dc, uintptr(unsafe.Pointer(&u[0])), n, uintptr(unsafe.Pointer(&size)))
+	w, h = int(size.X), int(size.Y)
+	if w <= 0 || h <= 0 || w > 2000 {
+		return 0, 0, nil
+	}
+	bmp, bits := picture(dc, size.X, size.Y)
+	if bmp == 0 {
+		return 0, 0, nil
+	}
+	defer pDeleteObject.Call(bmp)
+	old, _, _ := pSelectObject.Call(dc, bmp)
+	defer pSelectObject.Call(dc, old)
+	pSetTextColor.Call(dc, 0xFFFFFF)
+	pSetBkMode.Call(dc, 1)
+	pTextOut.Call(dc, 0, 0, uintptr(unsafe.Pointer(&u[0])), n)
+	cover = make([]byte, w*h)
+	for i, src := 0, unsafe.Slice(Ptr[byte](bits), w*h*4); i < w*h; i++ {
+		cover[i] = src[i*4+1]
+	}
+	return w, h, cover
+}
+
 // PostWheel scrolls the window at p without moving the cursor there. It returns
 // false for Store apps, which ignore such messages.
 func PostWheel(p Point, delta int32, horiz, ctrl, shift bool) bool {
@@ -94,8 +165,8 @@ func SingleInstance(name string) bool {
 	return true
 }
 
-// SetLayered gives a layered window a premultiplied BGRA picture.
-func SetLayered(h HWND, w, hh int32, bgra []byte) {
+// picture makes an empty 32-bit picture and returns it with its pixels.
+func picture(dc uintptr, w, h int32) (bmp, bits uintptr) {
 	type header struct {
 		size          uint32
 		w, h          int32
@@ -105,13 +176,19 @@ func SetLayered(h HWND, w, hh int32, bgra []byte) {
 		used, imp     uint32
 		_             uint32
 	}
-	bi := header{size: 40, w: w, h: -hh, planes: 1, bits: 32}
+	bi := header{size: 40, w: w, h: -h, planes: 1, bits: 32}
+	bmp, _, _ = pCreateDIBSection.Call(dc, uintptr(unsafe.Pointer(&bi)), 0, uintptr(unsafe.Pointer(&bits)), 0, 0)
+	runtime.KeepAlive(&bi)
+	return bmp, bits
+}
+
+// SetLayered gives a layered window a premultiplied BGRA picture.
+func SetLayered(h HWND, w, hh int32, bgra []byte) {
 	screen, _, _ := pGetDC.Call(0)
 	defer pReleaseDC.Call(0, screen)
 	dc, _, _ := pCreateCompatibleDC.Call(screen)
 	defer pDeleteDC.Call(dc)
-	var bits uintptr
-	bmp, _, _ := pCreateDIBSection.Call(dc, uintptr(unsafe.Pointer(&bi)), 0, uintptr(unsafe.Pointer(&bits)), 0, 0)
+	bmp, bits := picture(dc, w, hh)
 	if bmp == 0 {
 		return
 	}
@@ -122,7 +199,6 @@ func SetLayered(h HWND, w, hh int32, bgra []byte) {
 	size, src := Point{w, hh}, Point{}
 	blend := uint32(255)<<16 | 1<<24 // AC_SRC_OVER, opaque, AC_SRC_ALPHA
 	pUpdateLayeredWindow.Call(uintptr(h), screen, 0, uintptr(unsafe.Pointer(&size)), dc, uintptr(unsafe.Pointer(&src)), 0, uintptr(unsafe.Pointer(&blend)), 2)
-	runtime.KeepAlive(&bi)
 }
 
 // ---- clipboard ----
@@ -178,17 +254,10 @@ func ClipGet(f uint32) []byte {
 
 // ClipSet stores one format. The clipboard must be open and owned by us.
 func ClipSet(f uint32, data []byte) bool {
-	h, _, _ := pGlobalAlloc.Call(2, uintptr(max(len(data), 1)))
+	h := globalCopy(data)
 	if h == 0 {
 		return false
 	}
-	p, _, _ := pGlobalLock.Call(h)
-	if p == 0 {
-		pGlobalFree.Call(h)
-		return false
-	}
-	copy(unsafe.Slice(Ptr[byte](p), len(data)), data)
-	pGlobalUnlock.Call(h)
 	if r, _, _ := pSetClipboardData.Call(uintptr(f), h); r == 0 {
 		pGlobalFree.Call(h)
 		return false
@@ -205,6 +274,11 @@ func ClipFiles() []string {
 	if h == 0 {
 		return nil
 	}
+	return dropList(h)
+}
+
+// dropList reads the paths out of CF_HDROP data.
+func dropList(h uintptr) []string {
 	n, _, _ := pDragQueryFile.Call(h, 0xFFFFFFFF, 0, 0)
 	var out []string
 	for i := uintptr(0); i < n; i++ {

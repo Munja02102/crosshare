@@ -15,6 +15,9 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"crosshare/internal/win"
 )
@@ -29,12 +32,14 @@ type config struct {
 	PrefetchMB  int64  `json:"prefetch_mb"`    // copied files up to this size are sent right away
 	EdgePush    int32  `json:"edge_push_px"`   // how far to push past the edge before crossing
 	CursorSize  int32  `json:"cursor_size"`    // my cursor on the other computer, in pixels
-
-	bind string // address to listen on; empty means all
+	Name        string `json:"name"`           // who I am; empty means the name of the computer
+	ShowNames   bool   `json:"show_names"`     // the other person's name next to their cursor
+	StayInGames bool   `json:"stay_in_games"`  // no crossing while a program covers the whole screen
+	bind        string // address to listen on; empty means all
 }
 
 func defaultConfig() config {
-	return config{Port: 23000, PeerSide: "right", CursorColor: "#ff5a1f", MyColor: "#2f9bff", PrefetchMB: 100, EdgePush: 50, CursorSize: arrowSize}
+	return config{Port: 23000, PeerSide: "right", CursorColor: "#ff5a1f", MyColor: "#2f9bff", PrefetchMB: 100, EdgePush: 50, CursorSize: arrowSize, ShowNames: true}
 }
 
 // loadConfig reads the config, or makes one with a new key if there is none.
@@ -86,6 +91,8 @@ func (c config) check() error {
 		return fmt.Errorf("cursor_size mora biti od %d do %d", minCursorSize, maxCursorSize)
 	case c.PrefetchMB < 0 || c.PrefetchMB > 1_000_000:
 		return errors.New("prefetch_mb mora biti od 0 do 1000000")
+	case !c.nameOK():
+		return fmt.Errorf("name može imati najviše %d znakova", maxName)
 	case strings.ContainsAny(c.Peer, " /\\"):
 		return errors.New("peer mora biti samo IP adresa drugog računara")
 	case len(c.Key) < 16:
@@ -97,6 +104,20 @@ func (c config) check() error {
 		}
 	}
 	return nil
+}
+
+const maxName = 24
+
+func (c config) nameOK() bool {
+	return utf8.RuneCountInString(c.Name) <= maxName && !strings.ContainsFunc(c.Name, unicode.IsControl)
+}
+
+func (c config) name() string {
+	if c.Name != "" {
+		return c.Name
+	}
+	h, _ := os.Hostname()
+	return string([]rune(h)[:min(len([]rune(h)), maxName)])
 }
 
 func parseColor(s string) (c [3]byte, err error) {
@@ -157,8 +178,12 @@ type node struct {
 	lockMS uint32
 	temp   string
 
-	prefetch   atomic.Int64 // MB
-	cursorSize atomic.Int32 // mine, on the other computer
+	drag *dragger
+
+	prefetch atomic.Int64 // MB
+	lookMu   sync.Mutex
+	mine     config // how I look on the other computer
+	guest    guest
 
 	bigMu    sync.Mutex
 	big      *download
@@ -166,6 +191,12 @@ type node struct {
 
 	statusMu sync.Mutex
 	status   func(connected bool)
+}
+
+// guest is what the other computer has told about itself.
+type guest struct {
+	Name   string    `json:"name"`
+	Screen win.Point `json:"screen"`
 }
 
 func startNode(cfg config, acceptTest bool) (*node, error) {
@@ -203,8 +234,9 @@ func startNode(cfg config, acceptTest bool) (*node, error) {
 	n.over = startOverlay(a, rc, lc)
 	a.redraw = n.over.redraw
 	n.prefetch.Store(cfg.PrefetchMB)
-	n.cursorSize.Store(cfg.CursorSize)
-
+	n.mine = cfg
+	n.over.change(func(k *look) { k.names = cfg.ShowNames })
+	a.stayInGames = cfg.StayInGames
 	n.files = newTransfers(n.temp, n.link.bulk)
 	n.clip = startClipboard(
 		func(p []clipPart) {
@@ -219,7 +251,10 @@ func startNode(cfg config, acceptTest bool) (*node, error) {
 		},
 		n.files.begin)
 	a.paste = func() { go n.pasteBig() }
-
+	n.drag = startDragger(n.carryAway, func(b []byte) { n.files.reading(b); n.link.bulk(frame{msgRead, b}) }, a.carryDone)
+	a.catch = n.drag.catch
+	a.bring = func(serial uint32) { n.link.input(frame{msgDrag, tagged(serial, nil)}) }
+	a.unhand = func() { n.drag.ask(dragCancel, nil, dragStopped) }
 	n.link.onFrame = n.frame
 	n.link.onUp = func(right bool) {
 		a.mu.Lock()
@@ -237,6 +272,7 @@ func startNode(cfg config, acceptTest bool) (*node, error) {
 	n.link.onDown = func() {
 		a.setConnected(false)
 		n.files.fail()
+		n.drag.send(dragFail, nil)
 		n.report(false)
 		log.Print("veza je prekinuta")
 	}
@@ -256,18 +292,135 @@ func startNode(cfg config, acceptTest bool) (*node, error) {
 // apply takes over the settings that do not need a new connection.
 func (n *node) apply(c config) {
 	n.arb.mu.Lock()
-	n.arb.edgePush = c.EdgePush
+	n.arb.edgePush, n.arb.stayInGames = c.EdgePush, c.StayInGames
 	n.arb.mu.Unlock()
 	n.prefetch.Store(c.PrefetchMB)
 	rc, _ := parseColor(c.CursorColor)
 	lc, _ := parseColor(c.MyColor)
 	n.over.change(func(k *look) { k.remote, k.local = rc, lc })
-	n.cursorSize.Store(c.CursorSize)
+	n.over.change(func(k *look) { k.names = c.ShowNames })
+	n.lookMu.Lock()
+	n.mine = c
+	n.lookMu.Unlock()
 	n.sendLook()
 }
 
+// sendLook tells the other computer how to show me: the size of the cursor,
+// then the size of this desktop and the name, which older versions ignore.
 func (n *node) sendLook() {
-	n.link.input(frame{msgLook, binary.BigEndian.AppendUint16(nil, uint16(n.cursorSize.Load()))})
+	n.lookMu.Lock()
+	c := n.mine
+	n.lookMu.Unlock()
+	s := win.VirtualScreen()
+	b := binary.BigEndian.AppendUint16(nil, uint16(c.CursorSize))
+	b = binary.BigEndian.AppendUint16(b, uint16(min(s.Right-s.Left, 65535)))
+	b = binary.BigEndian.AppendUint16(b, uint16(min(s.Bottom-s.Top, 65535)))
+	n.link.input(frame{msgLook, append(b, c.name()...)})
+}
+
+func (n *node) looks(b []byte) {
+	if len(b) < 2 {
+		return
+	}
+	size := min(max(int32(binary.BigEndian.Uint16(b)), minCursorSize), maxCursorSize)
+	var g guest
+	if len(b) >= 6 {
+		g.Screen = win.Point{X: int32(binary.BigEndian.Uint16(b[2:])), Y: int32(binary.BigEndian.Uint16(b[4:]))}
+		if name := string(b[6:]); (config{Name: name}).nameOK() && utf8.ValidString(name) {
+			g.Name = name
+		}
+	}
+	n.lookMu.Lock()
+	n.guest = g
+	n.lookMu.Unlock()
+	if n.arb != nil {
+		n.arb.mu.Lock()
+		n.arb.farScreen = g.Screen
+		n.arb.mu.Unlock()
+	}
+	n.over.change(func(k *look) { k.remoteSize, k.name = size, g.Name })
+}
+
+// ---- files dragged over the edge ----
+
+// carryAway runs when the helper has found files under the cursor at the edge.
+func (n *node) carryAway(paths []string) {
+	id := n.files.newID()
+	took := false
+	if !n.arb.carryAway(id,
+		func() { took = n.drag.take() },
+		func() {
+			if took {
+				n.drag.wait(dragDropped, time.Second)
+			}
+		}) {
+		n.drag.send(dragHide, nil)
+		return
+	}
+	n.files.announceDrag(id, paths)
+}
+
+// carried runs when the other person's files are known. Small ones are fetched
+// before the drag goes on, because every program takes files that are on this
+// computer. Large ones are read while they are being copied to their place.
+func (n *node) carried(d *download) {
+	// The two connections are separate, so this may be ahead of the person.
+	for wait := time.Now().Add(2 * time.Second); !n.arb.carries(d.ID); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(wait) {
+			return
+		}
+	}
+	if d.Files == 0 && len(d.Names) == 0 {
+		n.arb.carryLost(d.ID)
+		return
+	}
+	n.arb.labelCarry(d.ID, describeFiles(d.Files, d.Bytes))
+	order := grabOrder{Offer: d.ID}
+	if d.Bytes > n.prefetch.Load()<<20 {
+		if len(d.Tree) == 0 {
+			log.Print("previše fajlova za prevlačenje; stavljam ih na clipboard, pa ih pastuj sa Ctrl+V")
+			n.arb.carryLost(d.ID)
+			n.setBig(d)
+			go n.pasteBig()
+			return
+		}
+		order.Items = d.Tree
+	} else {
+		n.files.begin(d)
+		<-d.done
+		if d.err != nil {
+			n.arb.carryLost(d.ID)
+			return
+		}
+		order.Files = d.paths()
+	}
+	n.arb.carryReady(d.ID, func(at win.Point, press func()) bool {
+		order.X, order.Y = at.X, at.Y
+		b, _ := json.Marshal(order)
+		n.drag.forget(dragMoving)
+		if !n.drag.ask(dragGrab, b, dragReady) {
+			return false
+		}
+		press()
+		return n.drag.wait(dragMoving, 700*time.Millisecond)
+	})
+}
+
+func describeFiles(files int, bytes int64) string {
+	word := "fajlova"
+	switch {
+	case files%10 == 1 && files%100 != 11:
+		word = "fajl"
+	case files%10 >= 2 && files%10 <= 4 && (files%100 < 12 || files%100 > 14):
+		word = "fajla"
+	}
+	switch {
+	case bytes >= 1e9:
+		return strings.Replace(fmt.Sprintf("%d %s, %.1f GB", files, word, float64(bytes)/1e9), ".", ",", 1)
+	case bytes >= 1e6:
+		return fmt.Sprintf("%d %s, %d MB", files, word, bytes/1e6)
+	}
+	return fmt.Sprintf("%d %s, %d KB", files, word, (bytes+999)/1000)
 }
 
 // onStatus reports the connection now and whenever it changes.
@@ -303,10 +456,16 @@ func (n *node) frame(f frame) {
 		}
 		n.arb.mu.Unlock()
 	case msgLook:
-		if len(f.body) >= 2 {
-			size := min(max(int32(binary.BigEndian.Uint16(f.body)), minCursorSize), maxCursorSize)
-			n.over.change(func(k *look) { k.remoteSize = size })
+		n.looks(f.body)
+	case msgDrag:
+		if len(f.body) == 4 {
+			n.arb.remoteCarries(binary.BigEndian.Uint32(f.body))
 		}
+	case msgRead:
+		go n.files.serveRead(f.body)
+	case msgChunk:
+		n.files.received(f.body)
+		n.drag.send(dragData, f.body)
 	case msgClip:
 		if p, err := decodeClip(f.body); err == nil && len(p) > 0 {
 			n.setBig(nil)
@@ -316,6 +475,10 @@ func (n *node) frame(f frame) {
 		d, err := n.files.offered(f.body)
 		if err != nil {
 			log.Printf("ponuđeni fajlovi nisu prihvaćeni: %v", err)
+			return
+		}
+		if d.Drag {
+			go n.carried(d)
 			return
 		}
 		if d.Bytes > n.prefetch.Load()<<20 {
@@ -336,6 +499,7 @@ func (n *node) stop() {
 	n.ln.Close()
 	n.link.stop()
 	n.arb.stop()
+	n.drag.close()
 	win.SetForegroundLockTimeout(n.lockMS)
 	os.RemoveAll(n.temp)
 }

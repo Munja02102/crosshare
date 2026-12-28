@@ -38,6 +38,7 @@ const (
 	evWheel
 	evKey
 	evCall
+	evGrab // the person's files start to be dragged here
 )
 
 type event struct {
@@ -98,8 +99,13 @@ type arbiter struct {
 	away        bool // the local person is on the other desktop
 	connected   bool
 	peerRight   bool
-	edgePush    int32   // how far a person must push past the edge to cross
-	warps       [8]warp // our latest moves of the real cursor
+	edgePush    int32     // how far a person must push past the edge to cross
+	stayInGames bool      // no crossing while a program covers the whole screen
+	carry       *carry    // files the remote person is bringing
+	far         win.Point // where the local person is on the other desktop, as far as we know
+	farScreen   win.Point // the size of that desktop
+	askedAt     time.Time // when we last looked for dragged files at the edge
+	warps       [8]warp   // our latest moves of the real cursor
 	warpNext    int
 
 	wake   chan struct{}
@@ -109,6 +115,9 @@ type arbiter struct {
 	recall func()          // local person returns by hotkey
 	redraw func()          // cursors changed
 	paste  func()          // somebody on this desktop pressed Ctrl+V
+	catch  func(win.Point) // looks for files being dragged under the cursor
+	bring  func(uint32)    // tells the other computer that the local person carries files
+	unhand func()          // ends the drag of the remote person's files without dropping them
 	swaps  int             // focus changes, for tests and logs
 }
 
@@ -122,6 +131,7 @@ func newArbiter(peerRight bool) *arbiter {
 	nop := func(float64) {}
 	a.send, a.enter, a.leave = func(event) {}, nop, nop
 	a.recall, a.redraw, a.paste = func() {}, func() {}, func() {}
+	a.catch, a.bring, a.unhand = func(win.Point) {}, func(uint32) {}, func() {}
 	return a
 }
 
@@ -181,6 +191,7 @@ func (a *arbiter) physicalMove(pt win.Point) bool {
 	if a.away {
 		if dx != 0 || dy != 0 {
 			a.send(event{kind: evMove, dx: dx, dy: dy})
+			a.far = clamp(win.Point{X: a.far.X + dx, Y: a.far.Y + dy}, win.Rect{Right: max(a.farScreen.X, 1), Bottom: max(a.farScreen.Y, 1)})
 		}
 		return true
 	}
@@ -196,10 +207,22 @@ func (a *arbiter) physicalMove(pt win.Point) bool {
 	if direct {
 		from = cur.X
 	}
+	if direct && a.connected && p.buttons == 1 {
+		// Perhaps files are being dragged. Finding out must not hold up the mouse.
+		if a.pushing(p, from, raw.X, b) && time.Since(a.askedAt) > pushPause {
+			a.askedAt, p.pushed = time.Now(), 0
+			go a.catch(clamp(raw, b))
+		}
+		p.pos = clamp(raw, b)
+		return false
+	}
 	crossed := a.pushes(p, from, raw.X, b)
 	p.pos = clamp(raw, b)
+	if crossed && a.stayInGames && win.FullScreen() {
+		p.pushed, crossed = 0, false
+	}
 	if a.connected && p.buttons == 0 && crossed {
-		a.goAway(b)
+		a.goAway(b, func() {}, func() {})
 		return true
 	}
 	if direct {
@@ -214,14 +237,23 @@ func (a *arbiter) physicalMove(pt win.Point) bool {
 // other computer. Only movement made while already at the edge counts, so that
 // aiming for a button in the corner does not carry them over. The caller holds mu.
 func (a *arbiter) pushes(p *person, x, raw int32, b win.Rect) bool {
+	if p.buttons != 0 {
+		p.pushed = 0
+		return false
+	}
+	return a.pushing(p, x, raw, b)
+}
+
+// pushing is the same without regard to the buttons.
+func (a *arbiter) pushing(p *person, x, raw int32, b win.Rect) bool {
 	beyond, atEdge := raw-(b.Right-1), x >= b.Right-1
 	if !a.peerRight {
 		beyond, atEdge = b.Left-raw, x <= b.Left
 	}
-	if beyond < 0 || p.buttons != 0 || time.Since(p.pushAt) > pushPause {
+	if beyond < 0 || time.Since(p.pushAt) > pushPause {
 		p.pushed = 0
 	}
-	if beyond <= 0 || p.buttons != 0 {
+	if beyond <= 0 {
 		return false
 	}
 	p.pushAt = time.Now()
@@ -233,13 +265,21 @@ func (a *arbiter) pushes(p *person, x, raw int32, b win.Rect) bool {
 
 func heightFraction(y int32, b win.Rect) float64 { return float64(y-b.Top) / float64(b.Bottom-b.Top) }
 
-// goAway hands the local person to the other computer. The caller holds mu.
-func (a *arbiter) goAway(b win.Rect) {
+// goAway hands the local person to the other computer. The two functions run
+// before and after their keys and buttons are let go. The caller holds mu.
+func (a *arbiter) goAway(b win.Rect, before, after func()) {
 	a.away = true
 	a.p[local].pushed = 0
-	a.enter(heightFraction(a.p[local].pos.Y, b))
+	y := heightFraction(a.p[local].pos.Y, b)
+	a.far = win.Point{Y: int32(y * float64(a.farScreen.Y))}
+	if !a.peerRight {
+		a.far.X = max(a.farScreen.X-1, 0)
+	}
+	a.enter(y)
 	a.do(local, func() {
+		before()
 		a.release(local)
+		after()
 		a.mu.Lock()
 		park := a.cursorOwner == local
 		pt := win.Point{X: b.Right - 1, Y: a.p[local].pos.Y}
@@ -371,6 +411,7 @@ func (a *arbiter) remoteEnter(y float64) {
 	a.p[remote].pos = clamp(win.Point{X: x, Y: b.Top + int32(y*float64(b.Bottom-b.Top))}, b)
 	clear(a.p[remote].held)
 	a.present = true
+	a.carry = nil
 	a.p[remote].pushed = 0
 	a.redraw()
 }
@@ -388,6 +429,9 @@ func (a *arbiter) leaveRemote(y float64) {
 // The caller holds mu.
 func (a *arbiter) dropRemote() {
 	a.present = false
+	if a.carry != nil && !a.carry.started {
+		a.carry = nil
+	}
 	a.p[remote].held = map[uint16]event{}
 	// Deliver what is already queued, then hand the cursor back.
 	a.do(remote, func() {
@@ -416,15 +460,34 @@ func (a *arbiter) remoteInput(e event) {
 	case evMove:
 		b := win.VirtualScreen()
 		raw := win.Point{X: p.pos.X + e.dx, Y: p.pos.Y + e.dy}
-		crossed := a.pushes(p, p.pos.X, raw.X, b)
+		// Whoever carries files back over the edge has changed their mind.
+		carrying := a.carry != nil && a.carry.started
+		var crossed bool
+		if carrying {
+			crossed = a.pushing(p, p.pos.X, raw.X, b)
+		} else {
+			crossed = a.pushes(p, p.pos.X, raw.X, b)
+		}
 		p.pos = clamp(raw, b)
 		p.lastMove = time.Now()
-		if p.buttons == 0 && len(p.queue) == 0 && crossed {
+		if (p.buttons == 0 && len(p.queue) == 0 || carrying) && crossed {
 			a.leaveRemote(heightFraction(p.pos.Y, b))
 			return
 		}
 		a.redraw()
+	case evButton:
+		if c := a.carry; c != nil && !c.ready && !c.released && e.button == 0 && !e.down {
+			// Let go before the files got here. They will be dropped at this place.
+			c.released, c.at = true, p.pos
+			return
+		}
 	case evKey:
+		if a.carry != nil && e.vk == 0x1B {
+			if e.down {
+				a.do(remote, a.endCarry)
+			}
+			return
+		}
 		if e.down {
 			p.held[e.vk] = e
 		} else {
@@ -448,6 +511,102 @@ func (a *arbiter) setConnected(on bool) {
 	}
 }
 
+// ---- files carried over the edge ----
+
+// carry is a drag of files that has come over from the other computer.
+type carry struct {
+	serial   uint32
+	label    string // shown next to the cursor
+	ready    bool   // the files can be dragged; the drag is queued
+	started  bool   // Windows is dragging them, with the button down
+	released bool   // the person let go before the files were ready
+	at       win.Point
+	drag     func(at win.Point, press func()) bool
+	done     chan struct{} // closed when Windows has finished with them
+}
+
+// carryAway takes the files the local person is dragging to the other computer.
+// It returns false if the person has done something else in the meantime.
+func (a *arbiter) carryAway(serial uint32, before, after func()) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	p := &a.p[local]
+	if a.away || !a.connected || a.cursorOwner != local || p.buttons != 1 || p.pending != 0 {
+		return false
+	}
+	a.goAway(win.VirtualScreen(), before, after)
+	a.bring(serial)
+	return true
+}
+
+// remoteCarries notes that the remote person holds files that are on their way.
+func (a *arbiter) remoteCarries(serial uint32) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.present {
+		a.carry = &carry{serial: serial, label: "fajlovi…", done: make(chan struct{})}
+		a.redraw()
+	}
+}
+
+func (a *arbiter) carries(serial uint32) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.carry != nil && a.carry.serial == serial
+}
+
+func (a *arbiter) labelCarry(serial uint32, label string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if c := a.carry; c != nil && c.serial == serial {
+		c.label = label
+		a.redraw()
+	}
+}
+
+// carryReady lets the person drag the files. drag must press the button with
+// the function it gets and return once Windows is dragging. carryReady returns
+// false if the person does not want the files any more.
+func (a *arbiter) carryReady(serial uint32, drag func(at win.Point, press func()) bool) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	c := a.carry
+	if c == nil || c.serial != serial || c.ready {
+		return false
+	}
+	c.ready, c.drag = true, drag
+	pt := a.p[remote].pos
+	if c.released {
+		pt = c.at
+	}
+	a.push(remote, event{kind: evGrab, pt: pt})
+	if c.released {
+		a.push(remote, event{kind: evButton, pt: pt})
+	}
+	return true
+}
+
+// carryLost forgets files that will never come.
+func (a *arbiter) carryLost(serial uint32) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.carry != nil && a.carry.serial == serial && !a.carry.ready {
+		a.carry = nil
+		a.redraw()
+	}
+}
+
+// carryDone runs when Windows has finished the drag, whatever came of it.
+func (a *arbiter) carryDone() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if c := a.carry; c != nil && c.started {
+		close(c.done)
+		a.carry = nil
+		a.redraw()
+	}
+}
+
 // ---- delivery ----
 
 // blocked reports whether u must wait because the other person is in the middle
@@ -456,6 +615,9 @@ func (a *arbiter) blocked(u user, k evKind) bool {
 	o := &a.p[u.other()]
 	if k == evCall || k == evMove {
 		return false
+	}
+	if k == evGrab {
+		k = evButton
 	}
 	if o.buttons != 0 {
 		return u == local || k != evWheel // the remote person can scroll without the cursor
@@ -540,6 +702,8 @@ func (a *arbiter) deliver(u user, e event) {
 		win.Send(win.Mouse(0, 0, uint32(e.wheel), f, win.Tag))
 	case evButton:
 		a.deliverButton(u, e)
+	case evGrab:
+		a.deliverGrab(e)
 	case evKey:
 		if !e.down {
 			a.mu.Lock()
@@ -569,10 +733,18 @@ func (a *arbiter) deliverButton(u user, e event) {
 		a.mu.Lock()
 		live := p.buttons&bit != 0
 		p.buttons &^= bit
+		c := a.carry
 		a.mu.Unlock()
 		if live {
 			a.moveReal(e.pt)
 			win.Send(buttonInput(e.button, false))
+			if u == remote && c != nil && c.started {
+				// The cursor must stay until the files have been dropped under it.
+				select {
+				case <-c.done:
+				case <-time.After(300 * time.Millisecond):
+				}
+			}
 		}
 		return
 	}
@@ -591,6 +763,61 @@ func (a *arbiter) deliverButton(u user, e event) {
 	a.mu.Unlock()
 	a.moveReal(e.pt)
 	win.Send(buttonInput(e.button, true))
+}
+
+// deliverGrab picks up the files the remote person has brought.
+func (a *arbiter) deliverGrab(e event) {
+	a.mu.Lock()
+	c := a.carry
+	ok := c != nil && c.ready && !c.started && a.present
+	a.mu.Unlock()
+	if !ok {
+		return
+	}
+	if !a.takeCursor(remote, true) {
+		a.endCarry()
+		return
+	}
+	a.moveReal(e.pt)
+	ok = c.drag(e.pt, func() {
+		a.mu.Lock()
+		a.p[remote].buttons |= 1
+		c.started = true
+		a.mu.Unlock()
+		win.Send(buttonInput(0, true))
+	})
+	if !ok {
+		log.Print("prevlačenje fajlova nije uspelo, probaj Ctrl+C i Ctrl+V")
+		a.endCarry()
+		return
+	}
+	// A small movement shows the files to the window under the cursor, in case
+	// the person has let go already.
+	win.Send(win.MoveTo(win.Point{X: e.pt.X - 1, Y: e.pt.Y}, win.Tag))
+	time.Sleep(20 * time.Millisecond)
+	win.Send(win.MoveTo(e.pt, win.Tag))
+	time.Sleep(20 * time.Millisecond)
+}
+
+// endCarry gives up the files without dropping them anywhere.
+func (a *arbiter) endCarry() {
+	a.mu.Lock()
+	c := a.carry
+	a.mu.Unlock()
+	if c == nil {
+		return
+	}
+	if c.started {
+		a.release(remote) // ends the drag first
+	} else {
+		a.unhand()
+	}
+	a.mu.Lock()
+	if a.carry == c {
+		a.carry = nil
+	}
+	a.mu.Unlock()
+	a.redraw()
 }
 
 // scrollInPlace scrolls for the remote person without the real cursor, so that
@@ -729,7 +956,11 @@ func (a *arbiter) release(u user) {
 	p := &a.p[u]
 	keys, buttons := p.live, p.buttons
 	p.live, p.buttons = map[uint16]event{}, 0
+	carrying := u == remote && a.carry != nil && a.carry.started
 	a.mu.Unlock()
+	if carrying {
+		a.unhand() // or letting go of the button would drop the files
+	}
 	for _, e := range keys {
 		a.keyUp(e)
 	}
@@ -803,16 +1034,21 @@ func buttonInput(b uint8, down bool) win.Input {
 type cursorView struct {
 	remotePos, localPos   win.Point
 	showRemote, showLocal bool
+	carrying              string // what the remote person brings
 }
 
 func (a *arbiter) view() cursorView {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return cursorView{
+	v := cursorView{
 		remotePos: a.p[remote].pos, localPos: a.p[local].pos,
 		showRemote: a.present,
 		showLocal:  a.present && !a.away && a.cursorOwner == remote,
 	}
+	if a.carry != nil {
+		v.carrying = a.carry.label
+	}
+	return v
 }
 
 // stop releases everything both people hold, before the program exits.

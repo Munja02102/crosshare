@@ -387,6 +387,7 @@ const (
 	WM_RENDERFORMAT    = 0x0305
 	WM_CLIPBOARDUPDATE = 0x031D
 	WM_APP             = 0x8000
+	WM_TIMER           = 0x0113
 
 	WH_KEYBOARD_LL = 13
 	WH_MOUSE_LL    = 14
@@ -433,6 +434,11 @@ func Post(h HWND, msg uint32, w, l uintptr) bool {
 	r, _, _ := pPostMessage.Call(uintptr(h), uintptr(msg), w, l)
 	return r != 0
 }
+
+// Timer sends WM_TIMER to a window every ms milliseconds.
+func Timer(h HWND, ms int) { pSetTimer.Call(uintptr(h), 1, uintptr(ms), 0) }
+
+var pSetTimer = user32.NewProc("SetTimer")
 
 func Module() uintptr { r, _, _ := pGetModuleHandle.Call(0); return r }
 
