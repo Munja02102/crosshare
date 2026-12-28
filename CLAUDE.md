@@ -16,8 +16,8 @@ Pravila:
 1. Menjaj fajlove samo u `dev/` i tamo komituj, u malim celinama. U korenu ne menjaj kod.
 2. U `main` spajaj tek kad korisnik kaže da je nova verzija dobra: `git merge --ff-only dev` iz korena.
 3. Svaka verzija za korisnika dobija novi broj i opis na vrhu `changelog.json`, u istom komitu u kom je završena. Piši kratko, šta korisnik dobija, bez tehničkih reči. Vrste su `novo`, `bolje` i `popravljeno`. Nacrtaj i poster `art/<broj>.svg` (vidi niže).
-4. Posle spajanja u `main` pokreni iz korena `powershell -ExecutionPolicy Bypass -File tools\release.ps1`. Skripta ostavi gotovu verziju u folderu `nova`, a program je sam ponudi u prozoru Verzije. Šta je novije odlučuje vreme komita, a ne broj, pa izgradnja sa nesačuvanim izmenama nije verzija.
-5. `crosshare.exe` u korenu ne prepisuj. Zameni ga korisnik klikom na **Ažuriraj**. Ručna zamena je potrebna samo ako je tamo verzija starija od 1.5, i to uz dogovor. Ne gasi program sam, nego zamoli korisnika (desni klik na ikonu, pa **Zaustavi**).
+4. Kad u `main` spojiš novu verziju programa, pokreni iz korena `powershell -ExecutionPolicy Bypass -File tools\release.ps1`. Skripta ostavi gotovu verziju u folderu `nova`, a program je sam ponudi u prozoru Verzije. Šta je novije odlučuje vreme komita, a ne broj, pa izgradnja sa nesačuvanim izmenama nije verzija. Za izmene samo u dokumentaciji ovo nije potrebno.
+5. `crosshare.exe` u korenu ne prepisuj. Zameni ga korisnik klikom na **Ažuriraj**, a drugi računar ga posle povuče preko veze. Ne gasi program sam, nego zamoli korisnika (desni klik na ikonu, pa **Zaustavi**).
 6. Ako `dev/` ne postoji, napravi ga iz korena: `git worktree add dev dev`.
 7. `config.json` sadrži tajni ključ. Nikad ga ne komituj, ne kopiraj u odgovore i ne ispisuj `key`.
 8. Projekat nema remote. Ne postavljaj ga na internet bez izričitog zahteva. Autor komitova je lokalni (`ucenik@localhost`), pa pre prvog slanja pitaj korisnika koje ime i adresu želi.
@@ -51,7 +51,7 @@ Worktree koristi relativne putanje, pa preimenovanje foldera projekta ne kvari g
 | `internal/win/` | Win32 pozivi: `win.go` (unos, fokus, prozori, hook), `desktop.go` (clipboard, slojeviti prozori), `shell.go` (ikona, meni, konzola), `ole.go` (COM za prevlačenje), `priority.go`. |
 | `tools/release.ps1` | Pravi gotovu verziju od grane `main` u folder `nova`. |
 | `tools/probe/` | Zaseban alat koji meri koliko brzo fokus može da se prebacuje. |
-| `docs/plan.md` | Plan za prebacivanje programa na drugi računar. Pročitaj ga pre rada na tome. |
+| `docs/plan.md` | Šta je korisnik odložio, ideje, šta još nije probano na dva računara i plan za prebacivanje programa. Pročitaj ga kad korisnik pita šta je sledeće. |
 | `link_test.go` | Testovi mreže, fajlova, podešavanja i ivice. Ne diraju miš. |
 | `settings_test.go` | Testovi podešavanja, veličine kursora i ponovnog pokretanja. Ne diraju miš. |
 | `discover_test.go`, `update_test.go` | Testovi pronalaženja, ažuriranja i pauze. Ne diraju miš. |
@@ -87,6 +87,8 @@ Odluke korisnika koje ne treba menjati bez pitanja:
 - Istovremeni rad oba korisnika je suština programa. Ne žrtvuj ga zbog jednostavnosti.
 - Nema prenosa slike ekrana.
 - Prihvaćeno ograničenje: dok jedan drži dugme miša, drugi čeka.
+- Ništa ne ide na internet. Nove verzije stižu iz foldera `nova` i sa drugog računara.
+- Izgled treba da bude hrabar i svoj, ne obična kontrolna tabla. Drži se postojećeg jezika: velike površine u bojama korisnika, ogroman Bahnschrift, crna `#141414`, talasi i miš kao znak. Novi izgled uvek pogledaj na slici pre nego što kažeš da je gotov.
 
 ## Izgradnja i provera
 
@@ -124,6 +126,13 @@ Probna i stabilna verzija ne mogu da rade u isto vreme (ista instanca i isti por
 ```powershell
 .\dev\crosshare.exe -config .\config.json
 ```
+
+Kad sam probaš pravi program:
+
+- Prvo proveri da korisnikov `crosshare.exe` ne radi. Ako radi, ne gasi ga, nego pitaj.
+- Napravi privremeni config van projekta, sa drugim portom, izmišljenim ključem i `"discover": false`, da se ne poveže na pravi drugi računar.
+- Ako probni proces ugasiš nasilno, vrati `ForegroundLockTimeout` (`SystemParametersInfo` 0x2001) na vrednost od pre probe. Program to inače radi pri gašenju.
+- Windows firewall na ovom računaru blokira dolazne veze za `dev\crosshare.exe`, a dozvoljava ih za onaj u korenu. Probna verzija zato mora sama da se poveže na drugi računar.
 
 ## Održavanje dokumentacije
 
