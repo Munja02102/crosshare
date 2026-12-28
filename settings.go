@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/subtle"
 	_ "embed"
@@ -26,15 +27,28 @@ import (
 var settingsPage []byte
 
 type settings struct {
-	path      string
-	connected func() bool
-	apply     func(config) // takes over what can change while running
-	restart   func()       // starts the program again, for everything else
-	launch    func(url string) error
+	path    string
+	live    func() live
+	apply   func(config) // takes over what can change while running
+	restart func()       // starts the program again, for everything else
+	launch  func(url string) error
 
 	mu  sync.Mutex
 	cfg config // what the program runs with now
 	srv *http.Server
+}
+
+// live is what the window shows while people work. Places are parts of the
+// desktop, from 0 to 1.
+type live struct {
+	Connected bool             `json:"connected"`
+	Delay     float64          `json:"delay"` // of the network, in milliseconds
+	Guest     string           `json:"guest"` // their name
+	Away      bool             `json:"away"`  // I am on the other computer
+	Me        [2]float64       `json:"me"`
+	Present   bool             `json:"present"` // the guest is on this one
+	Them      [2]float64       `json:"them"`
+	Files     []map[string]any `json:"files"`
 }
 
 const settingsIdle = time.Minute // the page is gone when nothing has listened for this long
@@ -84,7 +98,7 @@ func (s *settings) close() {
 
 // save checks and stores new settings. It reports whether they need a restart.
 func (s *settings) save(c config) (restart bool, err error) {
-	c.Peer, c.Key = strings.TrimSpace(c.Peer), strings.TrimSpace(c.Key)
+	c.Peer, c.Key, c.Name = strings.TrimSpace(c.Peer), strings.TrimSpace(c.Key), strings.TrimSpace(c.Name)
 	if err := c.check(); err != nil {
 		return false, err
 	}
@@ -154,7 +168,7 @@ func (p *settingsServer) state(w http.ResponseWriter, _ *http.Request) {
 	p.mu.Lock()
 	running := p.cfg
 	p.mu.Unlock()
-	reply(w, http.StatusOK, map[string]any{"config": c, "running": running, "ips": localIPs()})
+	reply(w, http.StatusOK, map[string]any{"config": c, "running": running, "ips": localIPs(), "computer": config{}.name()})
 }
 
 func (p *settingsServer) saved(w http.ResponseWriter, r *http.Request) {
@@ -176,17 +190,18 @@ func (p *settingsServer) saved(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// alive tells the page about the connection for as long as the page is open.
+// alive tells the page what is going on for as long as the page is open.
 func (p *settingsServer) alive(w http.ResponseWriter, r *http.Request) {
 	p.open.Add(1)
 	defer func() { p.seen.Store(time.Now().UnixNano()); p.open.Add(-1) }()
 	out := http.NewResponseController(w)
-	t := time.NewTicker(500 * time.Millisecond)
+	t := time.NewTicker(40 * time.Millisecond)
 	defer t.Stop()
-	for first, last := true, false; ; {
-		if on := p.connected(); first || on != last {
-			first, last = false, on
-			if json.NewEncoder(w).Encode(map[string]bool{"connected": on}) != nil || out.Flush() != nil {
+	var last []byte
+	for {
+		if now, _ := json.Marshal(p.live()); !bytes.Equal(now, last) {
+			last = now
+			if _, err := w.Write(append(now, '\n')); err != nil || out.Flush() != nil {
 				return
 			}
 		}
@@ -208,7 +223,7 @@ func openPage(url string) error {
 				if _, err := os.Stat(exe); root == "" || err != nil {
 					continue
 				}
-				c := exec.Command(exe, "--app="+url, "--user-data-dir="+filepath.Join(cache, "CrosShare", "prozor"), "--window-size=1040,900",
+				c := exec.Command(exe, "--app="+url, "--user-data-dir="+filepath.Join(cache, "CrosShare", "prozor"), "--window-size=1200,880",
 					"--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--disable-background-mode")
 				if c.Start() == nil {
 					go c.Wait()

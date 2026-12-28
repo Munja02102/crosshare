@@ -136,7 +136,11 @@ func TestDragDesktop(t *testing.T) {
 		me.button(false)
 		if !eventually(time.Second, func() bool {
 			f := r.got(msgInput)
-			return len(f) > 0 && decodeInput(f[len(f)-1].body) == event{kind: evButton}
+			if len(f) == 0 {
+				return false
+			}
+			e := decodeInput(f[len(f)-1].body)
+			return e.kind == evButton && e.button == 0 && !e.down
 		}) {
 			t.Error("letting go of the button did not reach the other computer")
 		}

@@ -108,7 +108,7 @@ func (d *dragger) run() error {
 		return err
 	}
 	cmd := exec.Command(exe, "-drag")
-	cmd.Env = append(os.Environ(), "CROSSHARE_DRAG=1") // the same for the tests' own program
+	cmd.Env = append(os.Environ(), "CROSSHARE_DRAG=1")                // the same for the tests' own program
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000} // no console
 	if win.Elevated() {
 		if shell, ok := win.ShellProcess(); ok {

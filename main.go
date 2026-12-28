@@ -24,6 +24,7 @@ func main() {
 	viewer := flag.Bool("viewer", false, "samo prikazuje poruke; program ga sam pokreće")
 	restarted := flag.Bool("restarted", false, "čeka da se prethodni primerak ugasi; program ga sam koristi")
 	helper := flag.Bool("drag", false, "pomaže pri prevlačenju fajlova; program ga sam pokreće")
+	reopen := flag.Bool("settings", false, "odmah otvara podešavanja")
 	flag.Parse()
 	if *helper {
 		runDragHelper(os.Stdin, os.Stdout)
@@ -63,7 +64,7 @@ func main() {
 	}
 	color, _ := parseColor(cfg.CursorColor)
 	var again atomic.Bool
-	set := &settings{path: *path, cfg: cfg, launch: openPage, connected: func() bool { return n.link.session() != nil }}
+	set := &settings{path: *path, cfg: cfg, launch: openPage, live: n.live}
 	t := startTray(color, func() {
 		if err := con.open(); err != nil {
 			log.Printf("konzola nije mogla da se otvori: %v", err)
@@ -82,6 +83,9 @@ func main() {
 		log.Print("nova podešavanja su primenjena")
 	}
 	set.restart = func() { again.Store(true); quit() }
+	if *reopen {
+		go set.open()
+	}
 	n.onStatus(t.setConnected)
 
 	log.Printf("ovaj računar čeka vezu na portu %d (IP: %s)", cfg.Port, strings.Join(localIPs(), ", "))
@@ -109,7 +113,7 @@ Ako menjaš sam fajl, posle toga zaustavi program i ponovo ga pokreni.
 	if again.Load() {
 		exe, err := os.Executable()
 		if err == nil {
-			err = exec.Command(exe, "-restarted", "-config", *path).Start()
+			err = exec.Command(exe, "-restarted", "-settings", "-config", *path).Start()
 		}
 		if err != nil {
 			fatal("Podešavanja su sačuvana, ali program nije mogao sam ponovo da se pokrene: " + err.Error())

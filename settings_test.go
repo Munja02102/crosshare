@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"os"
@@ -43,7 +44,7 @@ func testSettings(t *testing.T) (s *settings, open func() settingsWindow, applie
 	c.Key = "settings-test-key-123"
 	applied, restarts = make(chan config, 5), make(chan bool, 5)
 	s = &settings{path: filepath.Join(t.TempDir(), "config.json"), cfg: c,
-		connected: func() bool { return true }, apply: func(c config) { applied <- c }, restart: func() { restarts <- true }}
+		live: func() live { return live{Connected: true} }, apply: func(c config) { applied <- c }, restart: func() { restarts <- true }}
 	if err := c.write(s.path); err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +98,7 @@ func TestWrongSettingsAreRefused(t *testing.T) {
 	w := open()
 	before, _ := os.ReadFile(s.path)
 	for _, body := range []string{`{"cursor_size":5}`, `{"cursor_color":"red"}`, `{"key":"short"}`, `{"peer_side":"up"}`, `{"port":0}`, `{"prefetch_mb":-1}`,
-		`{"peer":"http://a"}`, `{"cursor_size":"big"}`, `nonsense`} {
+		`{"peer":"http://a"}`, `{"name":"predugačko ime koje niko ne bi čitao"}`, `{"cursor_size":"big"}`, `nonsense`} {
 		if code, a := w.do("POST", "/save", body, nil); code != 400 || !strings.Contains(a, `"error":"`) {
 			t.Errorf("%s: %d %s", body, code, a)
 		}
@@ -133,7 +134,7 @@ func TestSettingsAreOnlyForTheirWindow(t *testing.T) {
 	}
 	defer a.Body.Close()
 	lines := bufio.NewReader(a.Body)
-	if l, err := lines.ReadString('\n'); err != nil || strings.TrimSpace(l) != `{"connected":true}` {
+	if l, err := lines.ReadString('\n'); err != nil || !strings.HasPrefix(l, `{"connected":true`) {
 		t.Fatal(l, err)
 	}
 	second := open()
@@ -174,13 +175,16 @@ func TestCursorScales(t *testing.T) {
 // The size chosen on one computer reaches the program on the other one.
 func TestCursorSizeTravels(t *testing.T) {
 	n := &node{over: &overlay{}}
-	for sent, want := range map[string]int32{"\x00\x50": 80, "\xff\xff": maxCursorSize, "\x00\x00": minCursorSize, "\x01": minCursorSize} {
+	for sent, want := range map[string]int32{"\x00\x50": 80, "\xff\xff": maxCursorSize, "\x00\x00": minCursorSize, "\x01": minCursorSize, "\x00\x50\x07\x80\x04\x38Ana": 80} {
 		if len(sent) < 2 {
 			n.over.look.remoteSize = want // too short, must change nothing
 		}
 		n.frame(frame{msgLook, []byte(sent)})
 		if got := n.over.look.remoteSize; got != want {
 			t.Errorf("%q gave %d, not %d", sent, got, want)
+		}
+		if named := len(sent) > 6; named != (n.guest.Name == "Ana" && n.guest.Screen == win.Point{X: 1920, Y: 1080}) {
+			t.Errorf("%q made the guest %+v", sent, n.guest)
 		}
 	}
 }
@@ -230,7 +234,7 @@ func hold(name string) {
 
 // TestSettingsPreview serves the settings window with made-up values, to look at
 // it without running the program. CROSSHARE_UI_PREVIEW=1 prints the address,
-// CROSSHARE_UI_PREVIEW=window opens the real window. It ends when the window is closed.
+// CROSSHARE_UI_PREVIEW=window opens the real window, alone shows it without a connection. It ends when the window is closed.
 func TestSettingsPreview(t *testing.T) {
 	how := os.Getenv("CROSSHARE_UI_PREVIEW")
 	if how == "" {
@@ -238,7 +242,21 @@ func TestSettingsPreview(t *testing.T) {
 	}
 	s, _, applied, restarts := testSettings(t)
 	start := time.Now()
-	s.connected = func() bool { return time.Since(start)/(20*time.Second)%2 == 0 }
+	s.live = func() live {
+		// Two people who walk around, cross over, and send a file now and then.
+		at := time.Since(start).Seconds()
+		v := live{Connected: how != "alone", Delay: 1.8, Guest: "Milica", Files: []map[string]any{}}
+		if !v.Connected {
+			v.Guest = ""
+		}
+		v.Me = [2]float64{.5 + .4*math.Sin(at*.5), .5 + .3*math.Cos(at*.7)}
+		v.Them = [2]float64{.5 + .4*math.Cos(at*.4), .5 + .35*math.Sin(at*.6)}
+		v.Away, v.Present = v.Connected && int(at)/9%2 == 1, v.Connected && int(at)/13%2 == 1
+		if part := math.Mod(at, 14) / 9; v.Connected && part < 1.2 {
+			v.Files = append(v.Files, map[string]any{"id": 1, "out": int(at)/14%2 == 0, "name": "letovanje 2026.zip", "files": 1, "total": 840_000_000, "done": int(840e6 * min(part, 1))})
+		}
+		return v
+	}
 	var addr string
 	s.launch = func(url string) error {
 		addr = strings.TrimPrefix(url[:strings.Index(url, "/#")], "http://")

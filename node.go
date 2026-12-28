@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"net"
 	"os"
 	"path/filepath"
@@ -339,6 +340,36 @@ func (n *node) looks(b []byte) {
 		n.arb.mu.Unlock()
 	}
 	n.over.change(func(k *look) { k.remoteSize, k.name = size, g.Name })
+}
+
+// live describes the moment for the settings window.
+func (n *node) live() (v live) {
+	v.Connected = n.link.session() != nil
+	v.Delay = math.Round(float64(n.link.delay.Load())/1e5) / 10
+	n.lookMu.Lock()
+	v.Guest = n.guest.Name
+	n.lookMu.Unlock()
+	v.Files = n.files.active()
+	place := func(p win.Point, r win.Rect) [2]float64 {
+		part := func(at, from, to int32) float64 {
+			return math.Round(float64(at-from)/float64(max(to-from-1, 1))*1000) / 1000
+		}
+		return [2]float64{part(p.X, r.Left, r.Right), part(p.Y, r.Top, r.Bottom)}
+	}
+	a, b := n.arb, win.VirtualScreen()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	v.Away, v.Present = a.away, a.present
+	v.Them = place(a.p[remote].pos, b)
+	switch {
+	case a.away:
+		v.Me = place(a.far, win.Rect{Right: a.farScreen.X, Bottom: a.farScreen.Y})
+	case a.cursorOwner == local:
+		v.Me = place(win.CursorPos(), b)
+	default:
+		v.Me = place(a.p[local].pos, b)
+	}
+	return v
 }
 
 // ---- files dragged over the edge ----
