@@ -19,8 +19,6 @@ const (
 	filmMsgDraw  = WM_APP + 9
 )
 
-var pFillRect, pSolidBrush = user32.NewProc("FillRect"), gdi32.NewProc("CreateSolidBrush")
-
 // film opens a window that shows moving text on demand, with four large
 // coloured squares in its corners.
 func film(t *testing.T, title string, class string, w, h int32) HWND {
@@ -40,7 +38,7 @@ func film(t *testing.T, title string, class string, w, h int32) HWND {
 					pTextOut.Call(dc, 210, uintptr(y*18), uintptr(unsafe.Pointer(&s[0])), uintptr(len(s)-1))
 				}
 				for i, c := range filmColors {
-					b, _, _ := pSolidBrush.Call(uintptr(c[0]) | uintptr(c[1])<<8 | uintptr(c[2])<<16)
+					b, _, _ := pCreateSolidBrush.Call(uintptr(c[0]) | uintptr(c[1])<<8 | uintptr(c[2])<<16)
 					sq := Rect{0, int32(i) * 100, 200, int32(i)*100 + 100}
 					pFillRect.Call(dc, uintptr(unsafe.Pointer(&sq)), b)
 					pDeleteObject.Call(b)

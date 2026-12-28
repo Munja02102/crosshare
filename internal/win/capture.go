@@ -136,6 +136,10 @@ type GPU struct {
 
 type size struct{ W, H int32 }
 
+// StartCOM prepares the calling thread, which must be locked, for the objects of
+// a GPU that was opened on another one.
+func StartCOM() { pRoInitialize.Call(1) }
+
 // OpenGPU must be called on a locked thread.
 func OpenGPU() (*GPU, error) {
 	g := &GPU{}

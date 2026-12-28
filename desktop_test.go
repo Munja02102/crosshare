@@ -33,6 +33,10 @@ func TestMain(m *testing.M) {
 		runDragHelper(os.Stdin, os.Stdout)
 		return
 	}
+	if os.Getenv("CROSSHARE_MIRROR") != "" {
+		runMirrorHelper(os.Stdin, os.Stdout)
+		return
+	}
 	if f := os.Getenv("CROSSHARE_TEST_SOURCE"); f != "" {
 		dragSource(f)
 		return

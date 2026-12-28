@@ -53,6 +53,7 @@ type event struct {
 	pt       win.Point // where the user's cursor was
 	at       time.Time
 	call     func()
+	win      win.HWND // the window it is meant for, if it came through a picture of it
 }
 
 const (
@@ -102,26 +103,32 @@ type arbiter struct {
 	edgePush    int32     // how far a person must push past the edge to cross
 	stayInGames bool      // no crossing while a program covers the whole screen
 	carry       *carry    // files the remote person is bringing
+	hold        *held     // a window somebody is bringing
+	through     bool      // the remote person works in a window of ours that is shown over there
 	far         win.Point // where the local person is on the other desktop, as far as we know
 	farScreen   win.Point // the size of that desktop
 	paused      bool      // the local person wants nobody to cross
 	farPaused   bool      // the other person does
 	askedAt     time.Time // when we last looked for dragged files at the edge
+	nearAt      time.Time // when we last looked for a dragged window near it
 	warps       [8]warp   // our latest moves of the real cursor
 	warpNext    int
 
 	wake   chan struct{}
-	send   func(event)     // forwards local input to the other computer
-	enter  func(y float64) // local person crosses over
-	leave  func(y float64) // remote person goes back
-	recall func()          // local person returns by hotkey
-	redraw func()          // cursors changed
-	paste  func()          // somebody on this desktop pressed Ctrl+V
-	catch  func(win.Point) // looks for files being dragged under the cursor
-	bring  func(uint32)    // tells the other computer that the local person carries files
-	unhand func()          // ends the drag of the remote person's files without dropping them
-	settle func()          // waits until the window under the cursor wants those files
-	swaps  int             // focus changes, for tests and logs
+	send   func(event)         // forwards local input to the other computer
+	enter  func(y float64)     // local person crosses over
+	leave  func(y float64)     // remote person goes back
+	recall func()              // local person returns by hotkey
+	redraw func()              // cursors changed
+	paste  func()              // somebody on this desktop pressed Ctrl+V
+	catch  func(win.Point)     // looks for files being dragged under the cursor
+	bring  func(uint32)        // tells the other computer that the local person carries files
+	unhand func()              // ends the drag of the remote person's files without dropping them
+	settle func()              // waits until the window under the cursor wants those files
+	near   func(win.Point)     // the local person drags something near the edge
+	pull   func(win.Point)     // the remote person pushes the edge with the button down
+	frame  func(win.HWND, int) // somebody clicked the edge or the title of a window that is shown over there
+	swaps  int                 // focus changes, for tests and logs
 }
 
 func newArbiter(peerRight bool) *arbiter {
@@ -135,6 +142,7 @@ func newArbiter(peerRight bool) *arbiter {
 	a.send, a.enter, a.leave = func(event) {}, nop, nop
 	a.recall, a.redraw, a.paste = func() {}, func() {}, func() {}
 	a.catch, a.bring, a.unhand, a.settle = func(win.Point) {}, func(uint32) {}, func() {}, func() {}
+	a.near, a.pull, a.frame = func(win.Point) {}, func(win.Point) {}, func(win.HWND, int) {}
 	return a
 }
 
@@ -159,7 +167,7 @@ func (a *arbiter) push(u user, e event) {
 	p := &a.p[u]
 	e.at = time.Now()
 	if n := len(p.queue); e.kind == evMove && n > 0 && p.queue[n-1].kind == evMove {
-		p.queue[n-1].pt = e.pt
+		p.queue[n-1].pt, p.queue[n-1].win = e.pt, e.win
 		return
 	}
 	if len(p.queue) >= maxQueue && e.kind != evCall && !(e.kind == evKey && !e.down) && !(e.kind == evButton && !e.down) {
@@ -215,12 +223,19 @@ func (a *arbiter) physicalMove(pt win.Point) bool {
 		if a.pushing(p, from, raw.X, b) && time.Since(a.askedAt) > pushPause {
 			a.askedAt, p.pushed = time.Now(), 0
 			go a.catch(clamp(raw, b))
+		} else if d := edgeDistance(raw.X, b, a.peerRight); d < nearEdge && d > 0 && time.Since(a.nearAt) > time.Second {
+			a.nearAt = time.Now()
+			go a.near(clamp(raw, b))
 		}
 		p.pos = clamp(raw, b)
 		return false
 	}
 	crossed := a.pushes(p, from, raw.X, b)
 	p.pos = clamp(raw, b)
+	if a.hold != nil && a.hold.u == local {
+		a.hold.to(p.pos)
+		crossed = false
+	}
 	if crossed && a.stayInGames && win.FullScreen() {
 		p.pushed, crossed = 0, false
 	}
@@ -264,6 +279,17 @@ func (a *arbiter) pushing(p *person, x, raw int32, b win.Rect) bool {
 		p.pushed += beyond
 	}
 	return p.pushed >= a.edgePush
+}
+
+// nearEdge is how close to the edge somebody who drags a window has to come for
+// the helpers to be started. They need a moment, and may not be needed at all.
+const nearEdge = 300
+
+func edgeDistance(x int32, b win.Rect, right bool) int32 {
+	if right {
+		return b.Right - 1 - x
+	}
+	return x - b.Left
 }
 
 func heightFraction(y int32, b win.Rect) float64 { return float64(y-b.Top) / float64(b.Bottom-b.Top) }
@@ -319,6 +345,9 @@ func (a *arbiter) physicalButton(btn uint8, down bool, pt win.Point) bool {
 	defer a.mu.Unlock()
 	if a.away {
 		a.send(event{kind: evButton, button: btn, down: down})
+		return true
+	}
+	if btn == 0 && !down && a.letGo(local) {
 		return true
 	}
 	p := &a.p[local]
@@ -436,6 +465,7 @@ func (a *arbiter) leaveRemote(y float64) {
 // The caller holds mu.
 func (a *arbiter) dropRemote() {
 	a.present = false
+	a.letGo(remote)
 	if a.carry != nil && !a.carry.started {
 		a.carry = nil
 	}
@@ -465,7 +495,7 @@ func (a *arbiter) remoteInput(e event) {
 	p := &a.p[remote]
 	switch e.kind {
 	case evMove:
-		b := win.VirtualScreen()
+		b, from := win.VirtualScreen(), p.pos.X
 		raw := win.Point{X: p.pos.X + e.dx, Y: p.pos.Y + e.dy}
 		// Whoever carries files back over the edge has changed their mind.
 		carrying := a.carry != nil && a.carry.started
@@ -478,11 +508,27 @@ func (a *arbiter) remoteInput(e event) {
 		p.pos = clamp(raw, b)
 		p.lastMove = time.Now()
 		if (p.buttons == 0 && len(p.queue) == 0 || carrying) && crossed {
+			if a.hold != nil && a.hold.u == remote {
+				a.hold.returned = true
+				a.letGo(remote)
+			}
 			a.leaveRemote(heightFraction(p.pos.Y, b))
 			return
 		}
+		if a.hold != nil && a.hold.u == remote {
+			a.hold.to(p.pos)
+			a.redraw()
+			return // nothing below the window they carry should notice
+		}
+		if p.buttons == 1 && !carrying && a.pushing(p, from, raw.X, b) && time.Since(a.askedAt) > pushPause {
+			a.askedAt, p.pushed = time.Now(), 0
+			go a.pull(p.pos)
+		}
 		a.redraw()
 	case evButton:
+		if e.button == 0 && !e.down && a.letGo(remote) {
+			return
+		}
 		if c := a.carry; c != nil && !c.ready && !c.released && e.button == 0 && !e.down {
 			// Let go before the files got here. They will be dropped at this place.
 			c.released, c.at = true, p.pos
@@ -533,6 +579,9 @@ func (a *arbiter) setConnected(on bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.connected, a.farPaused = on, false
+	if !on {
+		a.letGo(local)
+	}
 	if !on && a.present {
 		a.dropRemote()
 	}
@@ -555,6 +604,12 @@ type carry struct {
 // carryAway takes the files the local person is dragging to the other computer.
 // It returns false if the person has done something else in the meantime.
 func (a *arbiter) carryAway(serial uint32, before, after func()) bool {
+	return a.carryOver(before, after, func() { a.bring(serial) })
+}
+
+// carryOver takes the local person across with the button down. announce tells
+// the other computer what they bring, right after it has heard of the person.
+func (a *arbiter) carryOver(before, after, announce func()) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	p := &a.p[local]
@@ -562,8 +617,201 @@ func (a *arbiter) carryAway(serial uint32, before, after func()) bool {
 		return false
 	}
 	a.goAway(win.VirtualScreen(), before, after)
-	a.bring(serial)
+	announce()
 	return true
+}
+
+// carryHome sends the remote person home with the button down.
+func (a *arbiter) carryHome(announce func()) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	p := &a.p[remote]
+	if !a.present || p.buttons != 1 {
+		return false
+	}
+	a.leaveRemote(heightFraction(p.pos.Y, win.VirtualScreen()))
+	announce()
+	return true
+}
+
+// ---- windows carried over the edge ----
+
+// held is a window that follows somebody's cursor until they let go of the
+// button. Windows does not know about that button: it was pressed on the other
+// computer.
+type held struct {
+	u     user
+	place chan win.Point // the latest place
+	end   func()
+	back  func() // instead of end, if they carried it back over the edge
+
+	returned bool
+}
+
+func (h *held) to(p win.Point) {
+	for {
+		select {
+		case h.place <- p:
+			return
+		default:
+		}
+		select {
+		case <-h.place:
+		default:
+		}
+	}
+}
+
+// holdWindow lets a window follow the cursor of u. move and end run on a thread
+// of their own, because moving a window can take long.
+func (a *arbiter) holdWindow(u user, move func(win.Point), end, back func()) {
+	h := &held{u: u, place: make(chan win.Point, 1), end: end, back: back}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.hold != nil {
+		a.letGo(a.hold.u)
+	}
+	if u == remote && !a.present || u == local && a.away {
+		go end()
+		return
+	}
+	a.hold = h
+	h.to(a.p[u].pos)
+	go func() {
+		for p := range h.place {
+			move(p)
+		}
+		if h.returned {
+			h.back()
+		} else {
+			h.end()
+		}
+	}()
+}
+
+// letGo ends a hold and reports whether there was one. The caller holds mu.
+func (a *arbiter) letGo(u user) bool {
+	h := a.hold
+	if h == nil || h.u != u {
+		return false
+	}
+	a.hold = nil
+	close(h.place)
+	return true
+}
+
+// ---- input through the picture of a window ----
+
+// windowInput takes what somebody on the other computer did in the picture of
+// window h. It is delivered like the input of a guest, at e.pt.
+func (a *arbiter) windowInput(h win.HWND, e event) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.present {
+		return // the guest is here in person, and there is only one of them
+	}
+	a.through = true
+	p := &a.p[remote]
+	e.win = h
+	switch e.kind {
+	case evMove, evButton, evWheel:
+		p.pos = e.pt
+	case evKey:
+		if e.down {
+			p.held[e.vk] = e
+		} else {
+			delete(p.held, e.vk)
+		}
+		a.notePaste(p, e)
+	default:
+		return
+	}
+	a.push(remote, e)
+}
+
+// windowDone lets go of whatever is held through a picture.
+func (a *arbiter) windowDone() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !a.through {
+		return
+	}
+	a.through = false
+	if !a.present {
+		a.p[remote].held = map[uint16]event{}
+		a.do(remote, func() { a.release(remote); a.redraw() })
+	}
+}
+
+// reach prepares window e.win for an event and reports whether the event may be
+// delivered in the usual way.
+func (a *arbiter) reach(u user, e event) bool {
+	p := &a.p[u]
+	if !win.IsWindow(e.win) {
+		return false
+	}
+	here := func() bool { return win.Belongs(win.RootAt(e.pt), e.win) }
+	switch e.kind {
+	case evMove:
+		return p.buttons != 0 || here() // never over somebody else's window
+	case evWheel:
+		if here() {
+			return true
+		}
+		a.mu.Lock()
+		ctrl, shift := has(p.held, 0xA2) || has(p.held, 0xA3), has(p.held, 0xA0) || has(p.held, 0xA1)
+		a.mu.Unlock()
+		win.PostWheelTo(e.win, e.pt, e.wheel, e.horiz, ctrl, shift) // stays behind the other windows
+		return false
+	case evKey:
+		return !e.down || a.face(u, e.win)
+	case evButton:
+		if !e.down {
+			return true
+		}
+		if time.Since(e.at) > staleClick {
+			return false
+		}
+		if !here() {
+			if !a.face(u, e.win) {
+				return false
+			}
+			win.Raise(p.fg, win.OnTop(p.fg)) // it may be active and still lie behind the others
+			for end := time.Now().Add(100 * time.Millisecond); !here(); time.Sleep(time.Millisecond) {
+				if time.Now().After(end) {
+					log.Printf("klik u prozor %q nije uspeo, jer ga na njegovom računaru nešto prekriva", win.Title(e.win))
+					return false
+				}
+			}
+		}
+		if e.button == 0 && win.RootAt(e.pt) == e.win {
+			if part := win.HitTest(e.win, e.pt); win.OnFrame(part) {
+				a.face(u, e.win)
+				a.frame(e.win, part)
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// face brings window h, or a dialog that belongs to it, to the front and gives
+// it to u.
+func (a *arbiter) face(u user, h win.HWND) bool {
+	p := &a.p[u]
+	a.mu.Lock()
+	mine := a.focusOwner == u
+	a.mu.Unlock()
+	if mine && win.Belongs(win.Foreground(), h) {
+		return true
+	}
+	if !win.Belongs(p.fg, h) || !win.IsWindow(p.fg) {
+		p.fg, p.focus = win.LastActive(h), 0
+	}
+	if !mine {
+		return a.takeFocus(u, true)
+	}
+	return win.Activate(p.fg, 150*time.Millisecond)
 }
 
 // remoteCarries notes that the remote person holds files that are on their way.
@@ -710,6 +958,9 @@ func (a *arbiter) run() {
 
 func (a *arbiter) deliver(u user, e event) {
 	p := &a.p[u]
+	if e.win != 0 && !a.reach(u, e) {
+		return
+	}
 	switch e.kind {
 	case evCall:
 		e.call()
@@ -1087,7 +1338,7 @@ func (a *arbiter) view() cursorView {
 	v := cursorView{
 		remotePos: a.p[remote].pos, localPos: a.p[local].pos,
 		showRemote: a.present,
-		showLocal:  a.present && !a.away && a.cursorOwner == remote,
+		showLocal:  (a.present || a.through) && !a.away && a.cursorOwner == remote,
 	}
 	if a.carry != nil {
 		v.carrying = a.carry.label

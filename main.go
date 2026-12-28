@@ -24,6 +24,7 @@ func main() {
 	viewer := flag.Bool("viewer", false, "samo prikazuje poruke; program ga sam pokreće")
 	restarted := flag.Bool("restarted", false, "čeka da se prethodni primerak ugasi; program ga sam koristi")
 	helper := flag.Bool("drag", false, "pomaže pri prevlačenju fajlova; program ga sam pokreće")
+	mirror := flag.Bool("mirror", false, "prikazuje prozore na drugom računaru; program ga sam pokreće")
 	reopen := flag.Bool("settings", false, "odmah otvara podešavanja")
 	version := flag.Bool("version", false, "ispisuje verziju; program tako proverava novu verziju")
 	news := flag.Bool("news", false, "odmah otvara prozor sa verzijama")
@@ -42,6 +43,10 @@ func main() {
 	}
 	if *helper {
 		runDragHelper(os.Stdin, os.Stdout)
+		return
+	}
+	if *mirror {
+		runMirrorHelper(os.Stdin, os.Stdout)
 		return
 	}
 	if *viewer {

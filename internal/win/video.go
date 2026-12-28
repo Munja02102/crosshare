@@ -77,6 +77,9 @@ var startMedia = sync.OnceValue(func() error {
 	})
 })
 
+// WarmUp loads the parts of Windows that encode and decode.
+func WarmUp() { startMedia() }
+
 func mediaType(sub guid, w, h int32) (t uintptr) {
 	r, _, _ := pMFCreateMediaType.Call(ptr(&t))
 	must("vrsta slike", r)

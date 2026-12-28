@@ -39,13 +39,15 @@ type config struct {
 	StayInGames bool   `json:"stay_in_games"`  // no crossing while a program covers the whole screen
 	Discover    bool   `json:"discover"`       // look for the other computer on the network
 
+	ShareWindows bool `json:"share_windows"` // windows can be dragged to the other computer
+
 	AutoUpdate bool `json:"auto_update"` // take over newer versions when nobody uses the computer
 
 	bind string // address to listen on; empty means all
 }
 
 func defaultConfig() config {
-	return config{Port: 23000, PeerSide: "right", CursorColor: "#ff5a1f", MyColor: "#2f9bff", PrefetchMB: 100, EdgePush: 50, CursorSize: arrowSize, ShowNames: true, Discover: true}
+	return config{Port: 23000, PeerSide: "right", CursorColor: "#ff5a1f", MyColor: "#2f9bff", PrefetchMB: 100, EdgePush: 50, CursorSize: arrowSize, ShowNames: true, Discover: true, ShareWindows: true}
 }
 
 // loadConfig reads the config, or makes one with a new key if there is none.
@@ -185,6 +187,7 @@ type node struct {
 	temp   string
 
 	drag *dragger
+	wins *mirrors
 	find *finder // nil if the network does not allow it
 	up   *updater
 
@@ -271,7 +274,18 @@ func startNode(cfg config, acceptTest bool, learned func(address string)) (*node
 		n.files.begin)
 	a.paste = func() { go n.pasteBig() }
 	n.drag = startDragger(n.carryAway, func(b []byte) { n.files.reading(b); n.link.bulk(frame{msgRead, b}) }, a.carryDone)
-	a.catch = n.drag.catch
+	n.wins = newMirrors(a, n.link, func() (string, [3]byte) {
+		n.lookMu.Lock()
+		defer n.lookMu.Unlock()
+		c, _ := parseColor(n.mine.CursorColor)
+		return n.guest.Name, c
+	})
+	n.wins.on = cfg.ShareWindows
+	a.catch = func(p win.Point) {
+		if !n.wins.push(p) {
+			n.drag.catch(p)
+		}
+	}
 	a.bring = func(serial uint32) { n.link.input(frame{msgDrag, tagged(serial, nil)}) }
 	a.settle = n.drag.settle
 	a.unhand = func() { n.drag.ask(dragCancel, nil, dragStopped) }
@@ -283,6 +297,7 @@ func startNode(cfg config, acceptTest bool, learned func(address string)) (*node
 		a.setConnected(true)
 		n.sendLook()
 		n.sendPause()
+		n.wins.connected()
 		n.up.connected()
 		side := "levo"
 		if right {
@@ -293,6 +308,7 @@ func startNode(cfg config, acceptTest bool, learned func(address string)) (*node
 	}
 	n.link.onDown = func() {
 		a.setConnected(false)
+		n.wins.disconnected()
 		n.files.fail()
 		n.drag.send(dragFail, nil)
 		n.up.disconnected()
@@ -369,7 +385,7 @@ func (n *node) peerRight() bool {
 
 // idle reports whether a short break in the connection would go unnoticed.
 func (n *node) idle() bool {
-	if len(n.files.active()) > 0 {
+	if len(n.files.active()) > 0 || n.wins.busy() {
 		return false
 	}
 	a := n.arb
@@ -416,6 +432,7 @@ func (n *node) apply(c config) {
 	n.lookMu.Lock()
 	n.mine = c
 	n.lookMu.Unlock()
+	n.wins.allow(c.ShareWindows)
 	n.sendLook()
 }
 
@@ -612,6 +629,12 @@ func (n *node) frame(f frame) {
 			n.arb.farPaused = f.body[0] != 0
 			n.arb.mu.Unlock()
 		}
+	case msgWindows:
+		n.wins.otherIsAble(len(f.body) > 0 && f.body[0] != 0)
+	case msgWindow:
+		n.wins.received(f.body)
+	case msgWindowIn:
+		n.wins.input(f.body)
 	case msgVersion, msgProgramAsk, msgProgram:
 		n.up.frame(f)
 	case msgRead:
@@ -652,6 +675,7 @@ func (n *node) stop() {
 	n.ln.Close()
 	n.link.stop()
 	n.arb.stop()
+	n.wins.disconnected()
 	n.drag.close()
 	win.SetForegroundLockTimeout(n.lockMS)
 	os.RemoveAll(n.temp)

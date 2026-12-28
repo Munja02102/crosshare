@@ -26,7 +26,8 @@ import (
 )
 
 // The two computers share one TCP port and open two connections on it: one for
-// input, which must never wait, and one for the clipboard and files.
+// input, which must never wait, and one for the clipboard and files. A third one
+// for the pictures of windows is there only while a window is shown.
 // Both are TLS 1.3. Each side proves that it knows the key from the config, so
 // nobody else on the network can connect or listen in.
 
@@ -53,6 +54,12 @@ const (
 	msgEnd   = 15
 	msgRead  = 16 // asks for part of a file
 	msgChunk = 17 // the part
+
+	// Windows shown on the other computer, see mirror.go. Older versions ignore
+	// these too, and never get anything on the third connection.
+	msgWindows  = 18 // the sender can show windows
+	msgWindow   = 19 // an order about one window
+	msgWindowIn = 20 // mouse and keyboard for a window of the receiver
 
 	// Computers with different protocols still connect, but only to exchange the
 	// program. These numbers, frames and the first part of the hello must
@@ -148,6 +155,10 @@ func writeFrames(w io.Writer, fs ...frame) error {
 	return err
 }
 
+func isWindowMove(f frame) bool {
+	return f.typ == msgWindowIn && len(f.body) == windowInSize && f.body[12] == byte(evMove)
+}
+
 func (w *wire) read() (frame, error) { return readFrame(w.r) }
 
 func readFrame(r io.Reader) (frame, error) {
@@ -172,6 +183,8 @@ func (w *wire) post(f frame) {
 		a, b := decodeInput(w.q[n-1].body), decodeInput(f.body)
 		a.dx, a.dy = a.dx+b.dx, a.dy+b.dy
 		w.q[n-1].body = encodeInput(a)
+	} else if n > 0 && isWindowMove(f) && isWindowMove(w.q[n-1]) && bytes.Equal(f.body[:4], w.q[n-1].body[:4]) {
+		w.q[n-1] = f // it says where the mouse is, so the latest one is enough
 	} else {
 		w.q = append(w.q, f)
 	}
@@ -294,12 +307,23 @@ type session struct {
 	odd        bool // the other side has a different protocol
 	dialed     bool // started by this computer
 	ctrl, bulk *wire
+	addr       string // where it was dialed
+
+	videoMu sync.Mutex
+	video   *wire // only while windows are shown
+	ended   bool
 }
 
 func (s *session) close() {
 	s.ctrl.close()
 	if s.bulk != nil {
 		s.bulk.close()
+	}
+	s.videoMu.Lock()
+	defer s.videoMu.Unlock()
+	s.ended = true
+	if s.video != nil {
+		s.video.close()
 	}
 }
 
@@ -311,8 +335,9 @@ type link struct {
 	onUp    func(peerRight bool)
 	onDown  func()
 	onFrame func(frame)
-	onOdd   func(connected bool) // like onUp and onDown, for a different protocol
-	reached func(address string) // a connection to this address was made
+	onOdd   func(connected bool)   // like onUp and onDown, for a different protocol
+	onVideo func(up bool, f frame) // the third connection came up, or brought something
+	reached func(address string)   // a connection to this address was made
 
 	delay atomic.Int64 // of the network, there and back, in nanoseconds
 
@@ -434,6 +459,14 @@ func (l *link) accept(c net.Conn) {
 		return
 	}
 	c.SetDeadline(time.Time{})
+	if kind == 2 {
+		if s := l.session(); s != nil && s.id == id {
+			l.watchVideo(s, w)
+		} else {
+			w.close()
+		}
+		return
+	}
 	l.mu.Lock()
 	if kind == 0 {
 		if l.half != nil {
@@ -509,37 +542,129 @@ func explain(err error) error {
 }
 
 func (l *link) dialOnce(ctx context.Context, addr string) (*session, error) {
-	s := &session{dialed: true}
+	s := &session{dialed: true, addr: addr}
 	rand.Read(s.id[:])
 	for kind := byte(0); kind < 2; kind++ {
-		d := tls.Dialer{NetDialer: &net.Dialer{Timeout: handshakeMax}, Config: l.cfg}
-		c, err := d.DialContext(ctx, "tcp", addr)
+		w, err := l.connect(ctx, addr, kind, s)
 		if err != nil {
 			if s.ctrl != nil {
 				s.close()
 			}
 			return nil, err
 		}
-		w := newWire(c)
 		if kind == 0 {
 			s.ctrl = w
 		} else {
 			s.bulk = w
 		}
-		c.SetDeadline(time.Now().Add(handshakeMax))
-		if err = w.write(l.hello(kind, s.id)); err == nil {
-			_, _, s.peer, s.odd, err = l.readHello(w)
-		}
-		if err == nil && s.peer.node == l.me.node {
-			err = errSelf
-		}
-		if err != nil {
-			s.close()
-			return nil, err
-		}
-		c.SetDeadline(time.Time{})
 	}
 	return s, nil
+}
+
+// connect makes one of the connections of a session.
+func (l *link) connect(ctx context.Context, addr string, kind byte, s *session) (*wire, error) {
+	d := tls.Dialer{NetDialer: &net.Dialer{Timeout: handshakeMax}, Config: l.cfg}
+	c, err := d.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return nil, err
+	}
+	w := newWire(c)
+	c.SetDeadline(time.Now().Add(handshakeMax))
+	var who identity
+	var odd bool
+	if err = w.write(l.hello(kind, s.id)); err == nil {
+		_, _, who, odd, err = l.readHello(w)
+	}
+	if err == nil && who.node == l.me.node {
+		err = errSelf
+	}
+	if err != nil {
+		w.close()
+		return nil, err
+	}
+	c.SetDeadline(time.Time{})
+	if kind < 2 {
+		s.peer, s.odd = who, odd
+	}
+	return w, nil
+}
+
+// ---- the connection for pictures ----
+
+// openVideo makes the third connection if it is not there. Only the computer
+// that made the first two can do it, because the other direction may be blocked.
+// It returns false if the other computer has to be asked.
+func (l *link) openVideo() bool {
+	s := l.session()
+	if s == nil {
+		return true
+	}
+	if s.videoWire() != nil {
+		return true
+	}
+	if !s.dialed {
+		return false
+	}
+	go func() {
+		w, err := l.connect(context.Background(), s.addr, 2, s)
+		if err != nil {
+			log.Printf("veza za sliku prozora nije uspela: %v", explain(err))
+			return
+		}
+		l.watchVideo(s, w)
+	}()
+	return true
+}
+
+func (s *session) videoWire() *wire { s.videoMu.Lock(); defer s.videoMu.Unlock(); return s.video }
+
+// watchVideo reads the third connection until it breaks.
+func (l *link) watchVideo(s *session, w *wire) {
+	s.videoMu.Lock()
+	if s.ended || s.video != nil {
+		s.videoMu.Unlock()
+		w.close()
+		return
+	}
+	s.video = w
+	s.videoMu.Unlock()
+	l.onVideo(true, frame{})
+	for {
+		f, err := w.read()
+		if err != nil {
+			break
+		}
+		l.onVideo(false, f)
+	}
+	w.close()
+	s.videoMu.Lock()
+	if s.video == w {
+		s.video = nil
+	}
+	s.videoMu.Unlock()
+	l.onVideo(false, frame{}) // it is gone
+}
+
+// video sends a picture, or drops it if the connection is not there.
+func (l *link) video(fs ...frame) {
+	if s := l.session(); s != nil {
+		if w := s.videoWire(); w != nil {
+			w.c.SetWriteDeadline(time.Now().Add(deadAfter))
+			if w.write(fs...) != nil {
+				w.close()
+			}
+		}
+	}
+}
+
+func (l *link) hasVideo() bool { s := l.session(); return s != nil && s.videoWire() != nil }
+
+func (l *link) closeVideo() {
+	if s := l.session(); s != nil {
+		if w := s.videoWire(); w != nil {
+			w.close()
+		}
+	}
 }
 
 // preferred reports whether both sides would keep s over its twin.
