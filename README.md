@@ -150,10 +150,10 @@ Sve se čuva u `config.json` pored `crosshare.exe`. Možeš da ga menjaš i ruč
 
 Windows ima samo jedan pravi kursor i jedan prozor u fokusu. CrosShare hvata miš i tastaturu oba korisnika i pozajmljuje fokus i kursor onome kome trebaju. Unos drugog za to vreme čeka u redu, obično samo trenutak.
 
-Program je napisan u Go-u (verzija je u `go.mod`) i nema spoljnih zavisnosti. Gotovi programi su na strani Releases. `config.json` sa ključem nikad nije na GitHub-u. Izgradnja:
+Kod je u folderu [program](program). Napisan je u Go-u (verzija je u `program/go.mod`) i nema spoljnih zavisnosti. Gotovi programi su na strani Releases. `config.json` sa ključem nikad nije na GitHub-u. Izgradnja:
 
 ```powershell
-go build -trimpath -ldflags "-s -w -H windowsgui" -o crosshare.exe .
+go -C program build -trimpath -ldflags "-s -w -H windowsgui" -o crosshare.exe .
 ```
 
 Sliku prozora hvata i komprimuje grafička karta (H.264), u zasebnom procesu i preko zasebne veze. Oni postoje samo dok je neki prozor prevučen, pa u mirovanju ne troše ništa.

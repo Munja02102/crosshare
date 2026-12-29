@@ -6,7 +6,7 @@
 # refs/izdanja/<oznaka>. Starije se prave ovde, od koda sa te oznake.
 param([switch]$Proba)
 $ErrorActionPreference = 'Stop'
-$list = Get-Content changelog.json -Raw -Encoding utf8 | ConvertFrom-Json
+$list = Get-Content program/changelog.json -Raw -Encoding utf8 | ConvertFrom-Json
 $kinds = [ordered]@{ novo = 'Novo'; bolje = 'Bolje'; popravljeno = 'Popravljeno' }
 $tmp = Join-Path ([IO.Path]::GetTempPath()) "izdanja-$PID"
 New-Item -ItemType Directory $tmp | Out-Null
@@ -29,8 +29,9 @@ for ($i = $list.Count - 1; $i -ge 0; $i--) {
     else {
         git worktree add --quiet --detach $dir $tag
         $env:GOOS, $env:GOARCH = 'windows', 'amd64'
-        Push-Location $dir
-        go build -trimpath -ldflags '-s -w -H windowsgui' -o crosshare.exe .
+        # Do verzije 2.1 kod je stajao u korenu, a ne u folderu program.
+        Push-Location $(if (Test-Path "$dir/program/go.mod") { "$dir/program" } else { $dir })
+        go build -trimpath -ldflags '-s -w -H windowsgui' -o "$dir/crosshare.exe" .
         $bad = $LASTEXITCODE
         Pop-Location
         if ($bad) { throw "$tag ne moze da se izgradi" }

@@ -14,7 +14,7 @@ try {
     $exe = Join-Path $folder 'crosshare.exe'
     $note = Join-Path $folder 'verzija.json'
     if (Test-Path $note) { Remove-Item $note } # dok ga nema, program ne gleda ostatak
-    go build -trimpath -ldflags '-s -w -H windowsgui' -o $exe .
+    go -C program build -trimpath -ldflags '-s -w -H windowsgui' -o $exe .
     if ($LASTEXITCODE) { throw 'Izgradnja nije uspela.' }
     $p = Start-Process $exe "-describe `"$note.tmp`"" -Wait -PassThru
     if ($p.ExitCode) { throw 'Opis verzije nije napravljen.' }
@@ -27,7 +27,7 @@ try {
     # Program i njegov opis, potpisan kljucem iz config.json, putuju u posebnoj
     # grani refs/izdanja/<oznaka>, koja se ne vidi medju granama. Kljuc ne ide nigde.
     $tag = "v$($v.Version)"
-    if (git ls-remote origin "refs/tags/$tag") { throw "Verzija $($v.Version) je vec objavljena. Nova mora da ima novi broj u changelog.json." }
+    if (git ls-remote origin "refs/tags/$tag") { throw "Verzija $($v.Version) je vec objavljena. Nova mora da ima novi broj u program\changelog.json." }
     $sign = Join-Path $folder 'izdanje.json'
     $p = Start-Process $exe "-sign `"$sign`" -config `"$root\config.json`"" -Wait -PassThru
     if ($p.ExitCode) { throw 'Verzija nije potpisana. Da li je config.json u korenu projekta?' }

@@ -15,7 +15,7 @@ Pravila:
 
 1. Menjaj fajlove samo u `dev/` i tamo komituj, u malim celinama. U korenu ne menjaj kod.
 2. U `main` spajaj tek kad korisnik kaže da je nova verzija dobra: `git merge --ff-only dev` iz korena.
-3. Svaka verzija za korisnika dobija novi broj i opis na vrhu `changelog.json`, u istom komitu u kom je završena. Piši kratko, šta korisnik dobija, bez tehničkih reči. Vrste su `novo`, `bolje` i `popravljeno`. Nacrtaj i poster `art/<broj>.svg` (vidi niže).
+3. Svaka verzija za korisnika dobija novi broj i opis na vrhu `program/changelog.json`, u istom komitu u kom je završena. Piši kratko, šta korisnik dobija, bez tehničkih reči. Vrste su `novo`, `bolje` i `popravljeno`. Nacrtaj i poster `program/art/<broj>.svg` (vidi niže).
 4. Kad u `main` spojiš novu verziju programa, pokreni iz korena `powershell -ExecutionPolicy Bypass -File tools\release.ps1`. Skripta ostavi gotovu verziju u folderu `nova`, a program je sam ponudi u prozoru Verzije. Šta je novije odlučuje vreme komita, a ne broj, pa izgradnja sa nesačuvanim izmenama nije verzija. Za izmene samo u dokumentaciji ovo nije potrebno.
    Sa `-GitHub` skripta verziju i objavi: pošalje oznaku `v<broj>` i potpisan program u skrivenoj grani `refs/izdanja/v<broj>`, a GitHub od toga napravi izdanje na strani Releases (`.github/izdanja.ps1`). Odatle ga svaki računar sam povuče. Objavi tek kad korisnik kaže da je verzija dobra.
 5. `crosshare.exe` u korenu ne prepisuj. Zameni ga korisnik klikom na **Ažuriraj**, a drugi računar ga povuče sa GitHub-a ili preko veze. Ne gasi program sam, nego zamoli korisnika (desni klik na ikonu, pa **Zaustavi**).
@@ -34,6 +34,10 @@ Iz korena `dev` znači i folder i granu, pa neke git komande odbiju da rade. Tad
 - Pre slanja proveri da `config.json`, ključ i pravi mejl nisu u komitima.
 
 ## Struktura
+
+Sav kod je u folderu `program/` (Go modul), da bi početna strana na GitHub-u bila pregledna. U korenu ostaju samo `README.md`, `CLAUDE.md`, `docs/`, `tools/release.ps1` i `.github/`. Novi fajl sa kodom ide u `program/`.
+
+Putanje su iz `program/`, a one koje počinju kosom crtom iz korena:
 
 | Fajl | Sadržaj |
 |---|---|
@@ -62,11 +66,11 @@ Iz korena `dev` znači i folder i granu, pa neke git komande odbiju da rade. Tad
 | `canvas.go` | Crtanje oblika i teksta za panel. |
 | `console.go` | Konzola sa porukama. To je drugi proces istog programa (`-viewer`). |
 | `internal/win/` | Win32 pozivi: `win.go` (unos, fokus, prozori, hook), `desktop.go` (clipboard, slojeviti prozori), `shell.go` (ikona, meni, konzola), `ole.go` (COM za prevlačenje), `capture.go` (hvatanje i poređenje slika na grafičkoj karti), `video.go` (H.264 i prikaz), `group.go` (koji prozori idu zajedno, meniji, pomeranje), `priority.go`. |
-| `.github/` | `izdanja.ps1` od oznaka i `changelog.json` pravi izdanja za sve verzije koje ih nemaju. Sa `-Proba` samo ispiše šta bi uradio. |
-| `docs/slike/` | Slike za README.md. |
-| `tools/release.ps1` | Pravi gotovu verziju od grane `main` u folder `nova`, a sa `-GitHub` je i objavi. |
+| `/.github/` | `izdanja.ps1` od oznaka i `changelog.json` pravi izdanja za sve verzije koje ih nemaju. Sa `-Proba` samo ispiše šta bi uradio. |
+| `/docs/slike/` | Slike za README.md. |
+| `/tools/release.ps1` | Pravi gotovu verziju od grane `main` u folder `nova`, a sa `-GitHub` je i objavi. |
 | `tools/probe/` | Zaseban alat koji meri koliko brzo fokus može da se prebacuje. |
-| `docs/plan.md` | Šta je korisnik odložio, ideje, šta još nije probano na dva računara i plan za prebacivanje programa. Pročitaj ga kad korisnik pita šta je sledeće. |
+| `/docs/plan.md` | Šta je korisnik odložio, ideje, šta još nije probano na dva računara i plan za prebacivanje programa. Pročitaj ga kad korisnik pita šta je sledeće. |
 | `link_test.go` | Testovi mreže, fajlova, podešavanja i ivice. Ne diraju miš. |
 | `settings_test.go` | Testovi podešavanja, veličine kursora i ponovnog pokretanja. Ne diraju miš. |
 | `discover_test.go`, `update_test.go` | Testovi pronalaženja, ažuriranja i pauze. Ne diraju miš. |
@@ -126,7 +130,7 @@ Odluke korisnika koje ne treba menjati bez pitanja:
 
 ## Izgradnja i provera
 
-Sve se pokreće iz `dev/`:
+Sve se pokreće iz `dev/program/`:
 
 ```powershell
 gofmt -l .
@@ -167,7 +171,7 @@ Pokreni testove na desktopu posle izmena u `arbiter.go`, `drag.go`, `mirror.go`,
 Probna i stabilna verzija ne mogu da rade u isto vreme (ista instanca i isti port). Za ručnu probu korisnik prvo zaustavi stabilnu, pa iz korena pokrene kao administrator:
 
 ```powershell
-.\dev\crosshare.exe -config .\config.json
+.\dev\program\crosshare.exe -config .\config.json
 ```
 
 Kad sam probaš pravi program:
@@ -175,7 +179,7 @@ Kad sam probaš pravi program:
 - Prvo proveri da korisnikov `crosshare.exe` ne radi. Ako radi, ne gasi ga, nego pitaj.
 - Napravi privremeni config van projekta, sa drugim portom, izmišljenim ključem i `"discover": false`, da se ne poveže na pravi drugi računar.
 - Ako probni proces ugasiš nasilno, vrati `ForegroundLockTimeout` (`SystemParametersInfo` 0x2001) na vrednost od pre probe. Program to inače radi pri gašenju.
-- Windows firewall na ovom računaru blokira dolazne veze za `dev\crosshare.exe`, a dozvoljava ih za onaj u korenu. Probna verzija zato mora sama da se poveže na drugi računar.
+- Windows firewall na ovom računaru dozvoljava dolazne veze za program u korenu. Za probni u `dev\program` nemoj na to da računaš. Probna verzija zato mora sama da se poveže na drugi računar.
 
 ## Održavanje dokumentacije
 

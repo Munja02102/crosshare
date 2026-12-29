@@ -1,10 +1,10 @@
-# Od oznaka (v2.1) i spiska changelog.json pravi izdanja na strani Releases.
+# Od oznaka (v2.1) i spiska program/changelog.json pravi izdanja na strani Releases.
 name: Izdanja
 on:
   push:
     tags: ['v*']
     branches: [main]
-    paths: [changelog.json, '.github/**']
+    paths: [program/changelog.json, '.github/**']
 permissions:
   contents: write
 concurrency: izdanja
@@ -18,7 +18,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version-file: program/go.mod
           cache: false
       - run: ./.github/izdanja.ps1
         shell: pwsh
