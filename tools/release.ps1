@@ -34,7 +34,12 @@ try {
     if ((git config user.email) -notlike '*@users.noreply.github.com') { throw 'Autor komita mora da bude skrivena GitHub adresa.' }
     $a = git hash-object -w --no-filters $exe
     $b = git hash-object -w --no-filters $sign
-    $tree = "100644 blob $a`tcrosshare.exe`n100644 blob $b`tizdanje.json" | git mktree
+    $env:GIT_INDEX_FILE = Join-Path $folder 'spisak.tmp' # poseban spisak, da se pravi ne dira
+    try {
+        git update-index --add --cacheinfo "100644,$a,crosshare.exe" --cacheinfo "100644,$b,izdanje.json"
+        $tree = git write-tree
+    }
+    finally { Remove-Item $env:GIT_INDEX_FILE -ErrorAction SilentlyContinue; $env:GIT_INDEX_FILE = $null }
     $commit = git commit-tree $tree -m "CrosShare $($v.Version)"
     if ($LASTEXITCODE -or -not $commit) { throw 'Izdanje nije spremljeno za slanje.' }
     git tag $tag
