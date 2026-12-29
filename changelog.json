@@ -1,5 +1,15 @@
 [
   {
+    "version": "2.1",
+    "paint": "guest",
+    "date": "29.12.2026.",
+    "title": "Tišina",
+    "items": [
+      {"kind": "popravljeno", "text": "Otvoreni prozori Podešavanja i Verzije miruju kad ne gledaš u njih, pa skoro ne troše procesor."},
+      {"kind": "novo", "text": "Sve verzije su na jednom mestu na GitHub-u: izaberi bilo koju i preuzmi je."}
+    ]
+  },
+  {
     "version": "2.0",
     "paint": "black",
     "date": "29.12.2026.",

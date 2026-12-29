@@ -14,9 +14,9 @@ import (
 	"time"
 )
 
-// Versions from the internet. tools/release.ps1 leaves a finished version in a
-// public place on GitHub, and every computer can get it there by itself, whether
-// or not the other one is running.
+// Versions from the internet. tools/release.ps1 publishes a finished version among
+// the releases of the project on GitHub, and every computer can get it there by
+// itself, whether or not the other one is running.
 //
 // The place is public and the program runs as administrator, so where a program
 // came from proves nothing. The note that describes it is signed with a key made
@@ -26,8 +26,8 @@ import (
 // about the computer or the person.
 
 const (
-	onlineHome = "https://raw.githubusercontent.com/Munja02102/crosshare-verzije/main/"
-	onlineNote = "izdanje.json"
+	onlineHome = "https://github.com/Munja02102/crosshare/releases/"
+	onlineNote = "latest/download/izdanje.json"
 
 	onlineFirst = 10 * time.Second // after the start
 	onlineEvery = 30 * time.Minute
@@ -52,9 +52,9 @@ func releaseKey(secret string) (ed25519.PrivateKey, error) {
 	return ed25519.NewKeyFromSeed(seed), nil
 }
 
-// file is the name of the program there. It is different for every version, so
-// that a note never meets the program of another one in somebody's cache.
-func (p program) file() string { return fmt.Sprintf("crosshare-%d.exe", p.Build) }
+// file is where the program lies there. It is another place for every version, so
+// a note never meets the program of a different one.
+func (p program) file() string { return "download/v" + p.Version + "/crosshare.exe" }
 
 type online struct {
 	home   string
@@ -141,7 +141,7 @@ func (o *online) fetch(p program, moved func(part float64)) ([]byte, error) {
 	defer stall.Stop()
 	a, err := o.get(ctx, p.file(), "")
 	if errors.Is(err, errNoRelease) {
-		return nil, errors.New("na GitHub je upravo stigla novija verzija, probaj ponovo za nekoliko minuta")
+		return nil, errors.New("program za ovu verziju još nije na GitHub-u, probaj ponovo za nekoliko minuta")
 	}
 	if err != nil {
 		return nil, err

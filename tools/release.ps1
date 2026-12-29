@@ -5,7 +5,6 @@
 param([switch]$GitHub)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-$place = 'https://github.com/Munja02102/crosshare-verzije.git' # isto kao onlineHome u online.go
 Push-Location $root
 try {
     if ((git rev-parse --abbrev-ref HEAD) -ne 'main') { throw 'Verzija se pravi samo od grane main (iz korena projekta).' }
@@ -24,26 +23,24 @@ try {
     "Verzija $($v.Version) je spremna u $folder"
     if (-not $GitHub) { return }
 
-    # Na GitHub ide samo gotov program i njegov opis, potpisan kljucem iz
-    # config.json. Sam kljuc ne ide nigde. Tamo stoji uvek samo jedna verzija.
-    $out = Join-Path ([IO.Path]::GetTempPath()) "crosshare-izdanje-$PID"
-    New-Item -ItemType Directory $out | Out-Null
-    try {
-        $p = Start-Process $exe "-sign `"$out\izdanje.json`" -config `"$root\config.json`"" -Wait -PassThru
-        if ($p.ExitCode) { throw 'Verzija nije potpisana. Da li je config.json u korenu projekta?' }
-        Copy-Item $exe (Join-Path $out "crosshare-$($v.Build).exe")
-        [IO.File]::WriteAllText("$out\README.md", "# CrosShare $($v.Version)`n`nOdavde program sam preuzima novu verziju. Kod nije ovde.`n")
-        $name, $mail = (git config user.name), (git config user.email)
-        if ($mail -notlike '*@users.noreply.github.com') { throw 'Autor komita mora da bude skrivena GitHub adresa.' }
-        git -C $out init --quiet --initial-branch=main
-        git -C $out config core.autocrlf false
-        git -C $out add --all
-        git -C $out -c "user.name=$name" -c "user.email=$mail" commit --quiet -m "CrosShare $($v.Version)"
-        if ($LASTEXITCODE) { throw 'Komit nije uspeo.' }
-        git -C $out push --quiet --force $place main
-        if ($LASTEXITCODE) { throw "Slanje nije uspelo. Da li postoji javni repozitorijum $place i da li si prijavljen?" }
-        "Verzija $($v.Version) je na GitHub-u. Racunari je vide u roku od pola sata, ili odmah na dugme Proveri ima li nove."
-    }
-    finally { Remove-Item -Recurse -Force $out }
+    # GitHub od oznake napravi izdanje na strani Releases (.github/izdanja.ps1).
+    # Program i njegov opis, potpisan kljucem iz config.json, putuju u posebnoj
+    # grani refs/izdanja/<oznaka>, koja se ne vidi medju granama. Kljuc ne ide nigde.
+    $tag = "v$($v.Version)"
+    if (git ls-remote origin "refs/tags/$tag") { throw "Verzija $($v.Version) je vec objavljena. Nova mora da ima novi broj u changelog.json." }
+    $sign = Join-Path $folder 'izdanje.json'
+    $p = Start-Process $exe "-sign `"$sign`" -config `"$root\config.json`"" -Wait -PassThru
+    if ($p.ExitCode) { throw 'Verzija nije potpisana. Da li je config.json u korenu projekta?' }
+    if ((git config user.email) -notlike '*@users.noreply.github.com') { throw 'Autor komita mora da bude skrivena GitHub adresa.' }
+    $a = git hash-object -w --no-filters $exe
+    $b = git hash-object -w --no-filters $sign
+    $tree = "100644 blob $a`tcrosshare.exe`n100644 blob $b`tizdanje.json" | git mktree
+    $commit = git commit-tree $tree -m "CrosShare $($v.Version)"
+    if ($LASTEXITCODE -or -not $commit) { throw 'Izdanje nije spremljeno za slanje.' }
+    git tag $tag
+    git push --quiet origin "+${commit}:refs/izdanja/$tag"
+    if (-not $LASTEXITCODE) { git push --quiet origin refs/heads/main refs/heads/dev "refs/tags/$tag" }
+    if ($LASTEXITCODE) { git tag --delete $tag | Out-Null; throw 'Slanje nije uspelo. Da li si prijavljen na GitHub?' }
+    "Verzija $($v.Version) je poslata. GitHub pravi izdanje, to traje minut ili dva."
 }
 finally { Pop-Location }

@@ -17,11 +17,11 @@ Pravila:
 2. U `main` spajaj tek kad korisnik kaže da je nova verzija dobra: `git merge --ff-only dev` iz korena.
 3. Svaka verzija za korisnika dobija novi broj i opis na vrhu `changelog.json`, u istom komitu u kom je završena. Piši kratko, šta korisnik dobija, bez tehničkih reči. Vrste su `novo`, `bolje` i `popravljeno`. Nacrtaj i poster `art/<broj>.svg` (vidi niže).
 4. Kad u `main` spojiš novu verziju programa, pokreni iz korena `powershell -ExecutionPolicy Bypass -File tools\release.ps1`. Skripta ostavi gotovu verziju u folderu `nova`, a program je sam ponudi u prozoru Verzije. Šta je novije odlučuje vreme komita, a ne broj, pa izgradnja sa nesačuvanim izmenama nije verzija. Za izmene samo u dokumentaciji ovo nije potrebno.
-   Sa `-GitHub` skripta verziju i objavi u javnom repozitorijumu `Munja02102/crosshare-verzije`, odakle je svaki računar sam povuče. Tamo idu samo `izdanje.json` (opis potpisan ključem iz `config.json`) i `crosshare-<vreme komita>.exe`, uvek samo za jednu verziju. Objavi tek kad korisnik kaže da je verzija dobra.
+   Sa `-GitHub` skripta verziju i objavi: pošalje oznaku `v<broj>` i potpisan program u skrivenoj grani `refs/izdanja/v<broj>`, a GitHub od toga napravi izdanje na strani Releases (`.github/izdanja.ps1`). Odatle ga svaki računar sam povuče. Objavi tek kad korisnik kaže da je verzija dobra.
 5. `crosshare.exe` u korenu ne prepisuj. Zameni ga korisnik klikom na **Ažuriraj**, a drugi računar ga povuče sa GitHub-a ili preko veze. Ne gasi program sam, nego zamoli korisnika (desni klik na ikonu, pa **Zaustavi**).
 6. Ako `dev/` ne postoji, napravi ga iz korena: `git worktree add dev dev`.
 7. `config.json` sadrži tajni ključ. Nikad ga ne komituj, ne kopiraj u odgovore i ne ispisuj `key`.
-8. Kod je na GitHub-u kao **privatan** repozitorijum `Munja02102/crosshare` (remote `origin`). Posle spajanja u `main` pošalji obe grane: `git push origin main dev`. Vidljivost ne menjaj bez izričitog zahteva. Autor komitova je GitHub ime sa skrivenom adresom (`users.noreply.github.com`), već podešeno u `git config` ovog projekta. Pravi mejl korisnika ne sme nigde u projekat.
+8. Sve je u **jednom** repozitorijumu, `Munja02102/crosshare` (remote `origin`), jer je korisnik tako tražio. Programi preuzimaju verzije bez prijave, pa rade samo dok je repozitorijum javan. Zato ništa lično ne sme u komite, ni na slike (imena su Ana i Milica, a ne ime računara ili prava IP adresa). Posle spajanja u `main` pošalji obe grane: `git push origin main dev`. Vidljivost ne menjaj bez izričitog zahteva. Autor komitova je GitHub ime sa skrivenom adresom (`users.noreply.github.com`), već podešeno u `git config` ovog projekta. Pravi mejl korisnika ne sme nigde u projekat.
 
 Worktree koristi relativne putanje, pa preimenovanje foldera projekta ne kvari git.
 
@@ -62,6 +62,8 @@ Iz korena `dev` znači i folder i granu, pa neke git komande odbiju da rade. Tad
 | `canvas.go` | Crtanje oblika i teksta za panel. |
 | `console.go` | Konzola sa porukama. To je drugi proces istog programa (`-viewer`). |
 | `internal/win/` | Win32 pozivi: `win.go` (unos, fokus, prozori, hook), `desktop.go` (clipboard, slojeviti prozori), `shell.go` (ikona, meni, konzola), `ole.go` (COM za prevlačenje), `capture.go` (hvatanje i poređenje slika na grafičkoj karti), `video.go` (H.264 i prikaz), `group.go` (koji prozori idu zajedno, meniji, pomeranje), `priority.go`. |
+| `.github/` | `izdanja.ps1` od oznaka i `changelog.json` pravi izdanja za sve verzije koje ih nemaju. Sa `-Proba` samo ispiše šta bi uradio. |
+| `docs/slike/` | Slike za README.md. |
 | `tools/release.ps1` | Pravi gotovu verziju od grane `main` u folder `nova`, a sa `-GitHub` je i objavi. |
 | `tools/probe/` | Zaseban alat koji meri koliko brzo fokus može da se prebacuje. |
 | `docs/plan.md` | Šta je korisnik odložio, ideje, šta još nije probano na dva računara i plan za prebacivanje programa. Pročitaj ga kad korisnik pita šta je sledeće. |
@@ -105,8 +107,8 @@ Iz korena `dev` znači i folder i granu, pa neke git komande odbiju da rade. Tad
 - Izgled proveri i u najmanjoj veličini: 900×640 za oba prozora, i sa zamenjenim stranama.
 - U Podešavanjima `flood` prvo pusti boju preko polovine, pa tek onda `paint` promeni podlogu. Umanjeni posteri u Verzijama su zamrznuti (`frozen`), jer bi osam animacija trošilo više od velike.
 - Na sceni svako ima svoj red: imena gore, miševi između `view.top` i `view.foot`, fajlovi na dnu. **Ništa što se pomera ne sme da pređe preko teksta ili kontrole.** Na to se korisnik izričito žalio. Isto važi za panel.
-- Svaka animacija mora nešto da objasni. Novo podešavanje zato dobija i svoj deo u `acts`. Scena se sama zaustavi 40 s posle poslednjeg pomeranja miša.
-- Potpis verzije koristi ključ izveden iz `key`, sa oznakom `"crosshare release v1"`. Ako se oznaka promeni, stari programi odbijaju nove verzije. Isto važi za polja `note` i `sig` i za ime `crosshare-<Build>.exe`.
+- Svaka animacija mora nešto da objasni. Novo podešavanje zato dobija i svoj deo u `acts`. **Kad prozor nije ispred, ili ga niko ne dira 40 s (Verzije 20 s), sve mora da miruje** (`rest`), a program mu se javlja jednom u sekundi (`/pace`). Verzija 2.0 je bez toga trošila 15% procesora. Svaka nova beskonačna animacija mora u pravilo `.resting`.
+- Potpis verzije koristi ključ izveden iz `key`, sa oznakom `"crosshare release v1"`. Ako se oznaka promeni, stari programi odbijaju nove verzije. Isto važi za polja `note` i `sig` i za imena `izdanje.json`, `crosshare.exe` i `v<broj>` na strani Releases.
 - `readFrameInto` ponovo koristi istu memoriju za `msgData`, pa sadržaj te poruke ne sme da se čuva posle obrade.- Panel se crta oko 60 puta u sekundi dok je otvoren. Donji deo se crta samo kad se promeni ono što prikazuje (`stillKey`).
 - Između stranica prozora prelazi se sa `location.replace`, jer stranica sa istorijom ne može sama da zatvori prozor.
 - Stranica podešavanja ne učitava ništa sa interneta. Zahtevi bez tokena ili sa drugim `Host` moraju da budu odbijeni.

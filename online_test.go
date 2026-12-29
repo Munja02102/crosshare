@@ -155,7 +155,7 @@ func TestOnlyOurVersionsCount(t *testing.T) {
 	}
 	delete(s.files, p.file())
 	u.accept()
-	if !eventually(3*time.Second, func() bool { return strings.Contains(u.state().Failed, "novija") }) {
+	if !eventually(3*time.Second, func() bool { return strings.Contains(u.state().Failed, "još nije na GitHub-u") }) {
 		t.Errorf("a missing program gave %+v", u.state())
 	}
 }

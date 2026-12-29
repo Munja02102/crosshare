@@ -9,7 +9,7 @@ Korisnik je 29.12.2026. javio da program radi, ali bez pojedinosti. Ovo još nij
 - da se računari sami nađu u mreži
 - da drugi računar povuče novu verziju preko veze
 - pauza
-- preuzimanje verzije sa GitHub-a (2.0) na oba računara
+- preuzimanje verzije sa GitHub-a (Releases, od 2.1) na oba računara
 - prevlačenje prozora: ukupno kašnjenje, drugi računar bez Intelove karte, monitori različite veličine teksta
 
 ## Odložio korisnik

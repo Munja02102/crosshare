@@ -1,0 +1,26 @@
+# Od oznaka (v2.1) i spiska changelog.json pravi izdanja na strani Releases.
+name: Izdanja
+on:
+  push:
+    tags: ['v*']
+    branches: [main]
+    paths: [changelog.json, '.github/**']
+permissions:
+  contents: write
+concurrency: izdanja
+jobs:
+  izdanja:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: ./.github/izdanja.ps1
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}

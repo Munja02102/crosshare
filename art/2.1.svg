@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800"><style>
+#w{animation:calm 7s infinite ease-in-out}
+#m{animation:rest 7s infinite ease-in-out}
+.r{transform-origin:400px 330px;opacity:0;animation:ring 7s infinite ease-out}
+.r+.r{animation-delay:.4s}
+@keyframes calm{0%,6%,100%{d:path("M60 560C130 560 160 430 230 430C300 430 330 690 400 690C470 690 500 430 570 430C640 430 670 560 740 560")}20%{d:path("M60 560C130 560 160 640 230 640C300 640 330 490 400 490C470 490 500 640 570 640C640 640 670 560 740 560")}34%{d:path("M60 560C130 560 160 520 230 520C300 520 330 596 400 596C470 596 500 520 570 520C640 520 670 560 740 560")}48%,90%{d:path("M60 560C130 560 160 560 230 560C300 560 330 560 400 560C470 560 500 560 570 560C640 560 670 560 740 560")}}
+@keyframes rest{0%,6%,100%{transform:translate(290px,190px) rotate(9deg)}20%{transform:translate(290px,60px) rotate(-8deg)}34%{transform:translate(290px,160px) rotate(4deg)}48%,90%{transform:translate(290px,170px)}}
+@keyframes ring{0%,6%{transform:scale(.4);opacity:0}9%{opacity:.6}30%,100%{transform:scale(1.25);opacity:0}}
+</style><circle class="r" cx="400" cy="330" r="250" fill="none" stroke="{ink}" stroke-width="10"/><circle class="r" cx="400" cy="330" r="250" fill="none" stroke="{ink}" stroke-width="10"/><path id="w" fill="none" stroke="{ink}" stroke-width="22" stroke-linecap="round" d="M60 560C130 560 160 560 230 560C300 560 330 560 400 560C470 560 500 560 570 560C640 560 670 560 740 560"/><g id="m"><path transform="scale(18)" fill="{me}" stroke="#fff" stroke-width="1.3" stroke-linejoin="round" paint-order="stroke" d="M0 0V17L4 13.2L6.8 19.6L9.6 18.4L6.9 12.2H12.2Z"/></g></svg>

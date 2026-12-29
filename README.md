@@ -1,20 +1,33 @@
-# CrosShare
+<p align="center"><img src="docs/slike/naslov.svg" alt="CrosShare: dva računara, dva miša, jedan sto" width="100%"></p>
 
-CrosShare spaja dva Windows računara koji stoje jedan pored drugog, tako da dva korisnika mogu da rade zajedno. Svako može mišem da pređe preko ivice ekrana na drugi monitor i da tamo klikće, kuca i pastuje, **dok drugi korisnik radi na istom računaru**.
+<p align="center">
+  <a href="https://github.com/Munja02102/crosshare/releases/latest"><b>Preuzmi najnoviju verziju</b></a> &nbsp;•&nbsp;
+  <a href="https://github.com/Munja02102/crosshare/releases">Sve verzije</a> &nbsp;•&nbsp;
+  <a href="#pokretanje">Pokretanje</a> &nbsp;•&nbsp;
+  <a href="#korišćenje">Korišćenje</a>
+</p>
 
-- **Dva korisnika istovremeno.** Svako ima svoj kursor i svoj prozor u kom kuca. Kursor gosta je u boji i pored njega piše ime.
-- **Zajednički clipboard.** Tekst, slike i fajlovi se kopiraju na jednom računaru, a pastuju na drugom.
-- **Prevlačenje fajlova.** Uhvati fajl, gurni ga mišem preko ivice i pusti ga na drugom računaru.
-- **Prevlačenje prozora.** Uhvati prozor za naslov, gurni ga preko ivice i radi u njemu na drugom računaru.
-- **„Vidi ovo“.** Drži Ctrl+Alt+A i oko tvog miša idu krugovi u tvojoj boji, da drugi vidi gde pokazuješ.
-- **Podešavanja u prozoru.** Dva monitora uživo pokazuju ko je gde i šta svako podešavanje radi.
-- **Nove verzije sa GitHub-a.** Svaki računar ih sam nađe, i kad drugi ne radi.
-- **Šifrovana veza.** Računari se povezuju direktno preko lokalne mreže, a poveže se samo onaj ko ima isti ključ.
-- **Jedan `.exe`, bez instalacije.** Program nikad ne prenosi sliku celog ekrana, nego samo prozor koji sam prevučeš.
+CrosShare spaja dva Windows računara koji stoje jedan pored drugog. Gurni miš preko ivice ekrana i nastavi na drugom monitoru, **dok drugi korisnik radi na istom računaru**.
+
+| | |
+|---|---|
+| **Dva korisnika istovremeno** | Svako ima svoj miš i svoj prozor u kom kuca. |
+| **Zajednički clipboard** | Tekst, slike i fajlove kopiraš ovde, a pastuješ tamo. |
+| **Fajlovi preko ivice** | Uhvati fajl, gurni ga na drugi monitor i pusti. |
+| **Prozori preko ivice** | Uhvati prozor za naslov i radi u njemu na drugom računaru. |
+| **„Vidi ovo“** | Drži Ctrl+Alt+A i drugi vidi gde pokazuješ. |
+| **Šifrovana veza** | Direktno preko lokalne mreže, samo za onoga ko ima isti ključ. |
+| **Jedan `.exe`** | Bez instalacije. Nove verzije stižu same. |
+
+![Podešavanja, kartica Prelaz: miš gura ivicu između dva monitora](docs/slike/prelaz.png)
+
+| Ko je gde, uživo | Sve verzije na jednom mestu |
+|---|---|
+| ![Kartica Sada](docs/slike/sada.png) | ![Prozor Verzije](docs/slike/verzije.png) |
 
 ## Pokretanje
 
-1. Kopiraj isti `crosshare.exe` na oba računara. Na prvom ga pokreni kao administrator da napravi `config.json`, pa ga zatvori.
+1. [Preuzmi `crosshare.exe`](https://github.com/Munja02102/crosshare/releases/latest) i stavi ga na oba računara. Na prvom ga pokreni kao administrator da napravi `config.json`, pa ga zatvori.
 2. Kopiraj taj `config.json` na drugi računar. `key` mora biti isti na oba.
 3. Pokreni program kao administrator na oba. Računari se sami nađu u mreži i povežu.
 4. Klikni na ikonu pored sata, pa na **Podešavanja**. Ako polovine prozora nisu raspoređene kao vaši monitori, pritisni **Zameni strane**.
@@ -23,11 +36,8 @@ Ikona je siva dok čeka, a u boji kad se računari povežu.
 
 Oba računara i čekaju vezu i zovu drugi, na istom portu. Dovoljno je da veza prođe u jednom smeru.
 
-### Prelazak sa CrossShare na CrosShare
-
-Program se ranije zvao CrossShare (`crossshare.exe`). Postojeći `config.json` važi i dalje, a stara i nova verzija mogu međusobno da se povežu. Windows dozvolu za mrežu pamti po imenu fajla, pa će za `crosshare.exe` možda ponovo pitati.
-
-### Ako se ne poveže
+<details>
+<summary><b>Ako se računari ne povežu</b></summary>
 
 Neke mreže (na primer školske ili za goste) ne dozvoljavaju računarima da se sami nađu. Tada na bar jednom računaru otvori **Podešavanja**, izaberi karticu **Veza**, upiši IP adresu drugog i pritisni **Poveži ponovo**. Ako ruter posle promeni tu adresu, a računari mogu da se nađu, program sam zapamti novu.
 
@@ -42,6 +52,15 @@ Test-NetConnection IP_DRUGOG_RACUNARA -Port 23000
 ```powershell
 New-NetFirewallRule -DisplayName "CrosShare port" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 23000 -RemoteAddress LocalSubnet
 ```
+
+</details>
+
+<details>
+<summary><b>Prelazak sa CrossShare na CrosShare</b></summary>
+
+Program se ranije zvao CrossShare (`crossshare.exe`). Postojeći `config.json` važi i dalje, a stara i nova verzija mogu međusobno da se povežu. Windows dozvolu za mrežu pamti po imenu fajla, pa će za `crosshare.exe` možda ponovo pitati.
+
+</details>
 
 ## Korišćenje
 
@@ -62,14 +81,14 @@ Klikni na ikonu pored sata, pa na **Verzije**. Svaka verzija ima svoj poster sa 
 
 Nova verzija stiže na tri načina, a program uzme najbližu:
 
-- **sa GitHub-a.** Program sam pogleda posle pokretanja i zatim na svakih pola sata. Drugi računar ne mora da radi. Dugme **Proveri ima li nove** gleda odmah.
+- **sa GitHub-a,** sa strane [Releases](https://github.com/Munja02102/crosshare/releases). Program sam pogleda posle pokretanja i zatim na svakih pola sata. Drugi računar ne mora da radi. Dugme **Proveri ima li nove** gleda odmah.
 - **sa drugog računara**, preko vaše veze
 - **iz foldera `nova`** pored programa, gde se ostavlja gotova verzija.
 
 Verzija sa GitHub-a je potpisana vašim ključem (`key`). Program odbija svaku koja nije, pa niko drugi ne može da ti podmetne program. Ako promeniš ključ, verzija mora ponovo da se objavi. Program sa GitHub-a samo preuzima i ne šalje ništa o tebi ni o računaru. Gledanje se isključuje u Podešavanjima, na kartici **Program**.
 Ako na kartici **Program** uključiš **Ažuriraj sam kad niko ne koristi računar**, program se ažurira sam, tek kad minut niko ne koristi miš i tastaturu i nijedan fajl se ne prenosi. **Vrati prethodnu** te vraća na onu pre poslednjeg ažuriranja i isključuje automatsko preuzimanje.
 
-Sa GitHub-a preuzimaju računari koji već imaju verziju 2.0. Računar sa verzijom od 1.5 do 1.9 do nje dođe preko drugog računara ili iz foldera `nova`.
+Na strani [Releases](https://github.com/Munja02102/crosshare/releases) su sve verzije, pa možeš da izabereš i preuzmeš bilo koju. Program sam gleda GitHub od verzije 2.1. Starije do nje dođu preko drugog računara, iz foldera `nova` ili ručno.
 
 ## Podešavanja
 
@@ -109,6 +128,9 @@ Sve se čuva u `config.json` pored `crosshare.exe`. Možeš da ga menjaš i ruč
 
 ## Ograničenja
 
+<details>
+<summary><b>Šta još ne može ili radi drugačije</b></summary>
+
 - Dok jedan korisnik drži dugme miša, klikovi i kucanje drugog čekaju da ga pusti. Klikovi koji čekaju duže od 1,5 s se odbacuju, kucanje ne.
 - Prozori treba da budu jedan pored drugog. Ako se preklapaju ili su preko celog ekrana, smenjivaće se napred-nazad dok oba kucaju.
 - Prevlačenje traži novu verziju na oba računara. Ako je na drugom stara, prevučeni fajlovi mu završe na clipboard-u.
@@ -122,11 +144,13 @@ Sve se čuva u `config.json` pored `crosshare.exe`. Možeš da ga menjaš i ruč
 - Oba korisnika u istom prozoru dele kursor za tekst.
 - UAC ekran, Ctrl+Alt+Del i zaključan ekran ne rade preko mreže. Igre često neće raditi istovremeno.
 
+</details>
+
 ## Kako radi
 
 Windows ima samo jedan pravi kursor i jedan prozor u fokusu. CrosShare hvata miš i tastaturu oba korisnika i pozajmljuje fokus i kursor onome kome trebaju. Unos drugog za to vreme čeka u redu, obično samo trenutak.
 
-Program je napisan u Go-u (verzija je u `go.mod`) i nema spoljnih zavisnosti. Kod je u privatnom repozitorijumu, a gotov program se objavljuje u posebnom, javnom. `config.json` nije ni u jednom. Izgradnja:
+Program je napisan u Go-u (verzija je u `go.mod`) i nema spoljnih zavisnosti. Gotovi programi su na strani Releases. `config.json` sa ključem nikad nije na GitHub-u. Izgradnja:
 
 ```powershell
 go build -trimpath -ldflags "-s -w -H windowsgui" -o crosshare.exe .
