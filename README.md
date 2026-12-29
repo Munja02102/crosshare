@@ -74,6 +74,7 @@ Klikni na ikonu pored sata, pa na **Podešavanja**. Prozor koristi Edge, koji do
 Svaka polovina prozora je jedan monitor, u boji miša svog korisnika. Veliki miševi u pozadini pokazuju gde je ko sada, a traka na dnu fajlove koji prelaze.
 
 - Klikni na svoje ime da ga promeniš.
+- Na karticama vidiš kako tvoj miš i ime izgledaju drugom korisniku, i kako njegov miš izgleda tebi.
 - Klikni na kap boje da promeniš svoju ili gostovu boju. Znak **+** otvara sve ostale boje.
 - Povuci krug na ivici da podesiš koliko jako treba gurnuti miš da pređe. Ispod njega su zamena strana i pauza.
 - **Veza** dole otvara fioku sa adresom, portom, ključem i veličinom fajlova koji se šalju odmah.

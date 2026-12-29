@@ -12,9 +12,9 @@ import (
 // runs at any other time.
 
 const (
-	circleReach = 190                    // pixels, at 96 dpi
+	circleReach = 62                     // pixels, at 96 dpi; a hint, not a target
 	circleTurn  = 900 * time.Millisecond // from the mouse to the rim
-	circleCount = 3
+	circleCount = 2
 	circleFade  = 260 * time.Millisecond // after the key goes up
 )
 
@@ -100,14 +100,14 @@ func (c *circles) draw(t time.Duration, light float64) {
 			}
 			_, age = math.Modf(age)
 			out := 1 - (1-age)*(1-age) // quick at first
-			r := (14 + (rim/k-26)*out) * k
-			thick := (13 - 8*age) * k
+			r := (9 + (rim/k-13)*out) * k
+			thick := (6.5 - 3*age) * k
 			a := min(max(thick/2+.5-math.Abs(d-r), 0), 1) * min((1-age)*2.2, 1)
 			if a <= 0 {
 				continue
 			}
 			// A thin light edge keeps it visible on a ground of the same colour.
-			w := min(max(math.Abs(d-r)-(thick/2-2.2*k)+.5, 0), 1)
+			w := min(max(math.Abs(d-r)-(thick/2-1.2*k)+.5, 0), 1)
 			for j := range rgb {
 				v := float64(c.color[j])*(1-w) + 255*w
 				rgb[j] = v*a + rgb[j]*(1-a)

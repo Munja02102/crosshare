@@ -4,7 +4,7 @@ Ništa odavde još nije napravljeno. Kad se nešto završi, obriši ga odavde i 
 
 ## Još nije potvrđeno na dva prava računara
 
-Radi u testovima i u pravom programu na jednom računaru, ali korisnik još nije javio da je probao na oba:
+Korisnik je 29.12.2026. javio da program radi, ali bez pojedinosti. Ovo još nije izričito potvrdio na oba računara:
 
 - da se računari sami nađu u mreži
 - da drugi računar povuče novu verziju preko veze

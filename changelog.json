@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.9",
+    "paint": "me",
+    "date": "29.12.2026.",
+    "title": "Lepše i tiše",
+    "items": [
+      {"kind": "bolje", "text": "Krugovi za „Vidi ovo“ su tri puta manji, pa više ne zaklanjaju ekran."},
+      {"kind": "bolje", "text": "Podešavanja imaju mirne kartice, a iza njih talase u vašim bojama."},
+      {"kind": "novo", "text": "U Podešavanjima vidiš kako tvoj miš izgleda drugome, i kako njegov izgleda tebi."},
+      {"kind": "bolje", "text": "Verzije su sada galerija velikih postera."}
+    ]
+  },
+  {
     "version": "1.8",
     "paint": "black",
     "date": "28.12.2026.",

@@ -20,7 +20,7 @@ Pravila:
 5. `crosshare.exe` u korenu ne prepisuj. Zameni ga korisnik klikom na **Ažuriraj**, a drugi računar ga posle povuče preko veze. Ne gasi program sam, nego zamoli korisnika (desni klik na ikonu, pa **Zaustavi**).
 6. Ako `dev/` ne postoji, napravi ga iz korena: `git worktree add dev dev`.
 7. `config.json` sadrži tajni ključ. Nikad ga ne komituj, ne kopiraj u odgovore i ne ispisuj `key`.
-8. Projekat nema remote. Ne postavljaj ga na internet bez izričitog zahteva. Autor komitova je lokalni (`ucenik@localhost`), pa pre prvog slanja pitaj korisnika koje ime i adresu želi.
+8. Kod je na GitHub-u kao **privatan** repozitorijum `Munja02102/crosshare` (remote `origin`). Posle spajanja u `main` pošalji obe grane: `git push origin main dev`. Vidljivost ne menjaj bez izričitog zahteva. Autor komitova je GitHub ime sa skrivenom adresom (`users.noreply.github.com`), već podešeno u `git config` ovog projekta. Pravi mejl korisnika ne sme nigde u projekat.
 
 Worktree koristi relativne putanje, pa preimenovanje foldera projekta ne kvari git.
 
@@ -89,6 +89,8 @@ Worktree koristi relativne putanje, pa preimenovanje foldera projekta ne kvari g
 - Poster je SVG 800x800 bez skripti, animiran CSS-om. Boje se pišu kao `{me}`, `{guest}`, `{bg}`, `{ink}`, `{inkme}` i `{inkguest}`, a podlogu bira `paint` u `changelog.json` (`me`, `guest` ili `black`). Prikazuje se samo kao slika, jer može da stigne sa drugog računara.
 - Tajmer za krugove (`circles.go`) radi samo dok se prečica drži. `arbiter.noteSee` guta slovo A dok je pritisnuto, i pošto se Ctrl pusti, da se ne otkuca.
 - Prečice koje se drže moraju da mogu levom rukom, jer desna drži miš. Ctrl+Alt+Space ne koristi, jer ga koristi Claude aplikacija.
+- Posteri u Verzijama sami smanje broj (`settle`) kad je spisak duži, pa najviše pet stavki staje. Crna podloga postera je `#262626`, da se vidi na okviru.
+- Izgled proveri i u najmanjoj veličini: 900×740 za Podešavanja, 900×640 za Verzije.
 - U Podešavanjima `flood` prvo pusti boju preko polovine, pa tek onda `paint` promeni podlogu. Umanjeni posteri u Verzijama su zamrznuti (`frozen`), jer bi osam animacija trošilo više od velike.
 - Panel se crta 25 puta u sekundi dok je otvoren. Donji deo se crta samo kad se promeni ono što prikazuje (`stillKey`).
 - Između stranica prozora prelazi se sa `location.replace`, jer stranica sa istorijom ne može sama da zatvori prozor.
@@ -102,7 +104,7 @@ Odluke korisnika koje ne treba menjati bez pitanja:
 - Istovremeni rad oba korisnika je suština programa. Ne žrtvuj ga zbog jednostavnosti.
 - Prenosi se samo slika prozora koji korisnik sam prevuče, nikad ceo ekran. Kad ništa nije prevučeno, to ne sme ništa da troši.
 - Prihvaćeno ograničenje: dok jedan drži dugme miša, drugi čeka.
-- Ništa ne ide na internet. Nove verzije stižu iz foldera `nova` i sa drugog računara.
+- Program ništa ne šalje na internet. Na GitHub-u je samo kod, a nove verzije stižu iz foldera `nova` i sa drugog računara.
 - Izgled treba da bude hrabar i svoj, ne obična kontrolna tabla. Drži se postojećeg jezika: velike površine u bojama korisnika, ogroman Bahnschrift, crna `#141414`, talasi i miš kao znak. Novi izgled uvek pogledaj na slici pre nego što kažeš da je gotov.
 
 ## Izgradnja i provera

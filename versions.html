@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width">
 <title>CrosShare</title>
 <style>
-/* Every version is a poster that fills the window and moves. A poster can be
+/* A gallery: every version is a large poster that moves, in a dark frame. It can be
    pulled aside by hand, behind a wave, and a click on it says "look here". Below
-   lies the row of all posters, small and still, and one large button. An update
+   it lies the row of all posters, small and still, and one large button. An update
    rises through the whole window like water. */
-:root { --me: #2f9bff; --guest: #ff5a1f; --ink-me: #141414; --ink-guest: #141414; --black: #141414; --dock: 138px; --spring: cubic-bezier(.3, 1.6, .5, 1); --out: cubic-bezier(.2, .8, .2, 1); }
+:root { --me: #2f9bff; --guest: #ff5a1f; --ink-me: #141414; --ink-guest: #141414; --black: #141414; --dock: 146px; --spring: cubic-bezier(.3, 1.6, .5, 1); --out: cubic-bezier(.2, .8, .2, 1); }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 body { margin: 0; min-width: 900px; min-height: 640px; position: relative; overflow: hidden; background: var(--black); color: #fff; font: 16px/1.45 "Segoe UI", sans-serif; }
@@ -17,33 +17,34 @@ button, input { font: inherit; color: inherit; }
 h1, h2, .sign { font-family: Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; }
 
 /* ---- posters ---- */
-#stage { position: absolute; inset: 0 0 var(--dock); overflow: hidden; outline: 0; cursor: grab; user-select: none; touch-action: pan-y; }
+#stage { position: absolute; inset: 14px 14px var(--dock); border-radius: 34px; overflow: hidden; outline: 0; cursor: grab; user-select: none; touch-action: pan-y; }
 #stage.pulled { cursor: grabbing; }
 .poster { position: absolute; inset: 0; overflow: hidden; background: var(--bg); color: var(--ink); }
 .poster img { position: absolute; right: -4%; top: 50%; height: min(102%, 61vw); aspect-ratio: 1; translate: var(--dx, 0) calc(-50% + var(--dy, 0px)); pointer-events: none; }
-.words { position: absolute; left: 48px; top: 0; bottom: 0; width: 47%; display: flex; flex-direction: column; justify-content: center; }
+.words { position: absolute; left: 34px; top: 0; bottom: 0; width: 48%; display: flex; flex-direction: column; justify-content: center; }
 .poster .words { translate: calc(var(--dx, 0px) * -.3) calc(var(--dy, 0px) * -.3); }
 .tag { align-self: flex-start; padding: 5px 18px 7px; border-radius: 19px; background: var(--ink); color: var(--bg); font: 600 19px/1.3 Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; }
-.poster h1 { margin: 30px 0 0 -.02em; font-size: min(53vh, 33vw); line-height: .78; font-weight: 700; letter-spacing: -.045em; white-space: nowrap; }
+.poster h1 { margin: 28px 0 0 -.02em; font-size: min(46vh, 31vw); line-height: .78; font-weight: 700; letter-spacing: -.045em; white-space: nowrap; }
 .poster.date h1 { font-size: min(14vh, 8vw); line-height: 1; margin: 14px 0; letter-spacing: 0; }
-.poster h2 { margin: 30px 0 0; font-size: min(52px, 4.5vw); line-height: 1; font-weight: 600; letter-spacing: -.01em; text-wrap: balance; }
-.poster ul { margin: 18px 0 0; padding: 0; list-style: none; display: grid; gap: 9px; max-width: 450px; }
-.poster li { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start; font-size: 17px; line-height: 1.35; }
+.poster h2 { margin: 28px 0 0; font-size: min(52px, 4.5vw); line-height: 1; font-weight: 600; letter-spacing: -.01em; text-wrap: balance; }
+.poster ul { margin: 18px 0 0 -4px; padding: 6px 20px; list-style: none; max-width: 480px; border-radius: 26px; background: color-mix(in srgb, var(--bg) 82%, #fff); }
+.poster li { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: center; padding: 10px 0; font-size: 16px; line-height: 1.32; }
+.poster li + li { border-top: 2px solid color-mix(in srgb, var(--ink) 13%, transparent); }
 .poster li b { min-width: 56px; text-align: center; padding: 1px 10px 3px; border-radius: 13px; background: var(--ink); color: var(--bg); font: 600 15px/1.45 Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; }
-.enter :is(.tag, h1, h2, li) { animation: enter .6s both var(--out); animation-delay: calc(var(--i, 0) * 50ms + 90ms); }
+.enter :is(.tag, h1, h2, ul, li) { animation: enter .6s both var(--out); animation-delay: calc(var(--i, 0) * 50ms + 90ms); }
 .enter h1 { animation-name: number; }
 @keyframes enter { from { opacity: 0; transform: translateX(calc(var(--from) * 80px)); } }
 @keyframes number { from { opacity: 0; transform: translateX(calc(var(--from) * 160px)) skewX(calc(var(--from) * -14deg)); } }
 /* the sticker on a version you do not have yet */
-.sticker { position: absolute; left: min(37vw, 60vh); top: 34px; width: 136px; height: 136px; translate: calc(var(--dx, 0px) * .6) calc(var(--dy, 0px) * .6); animation: stick .5s .45s both var(--spring); }
+.sticker { position: absolute; right: 30px; bottom: 28px; width: 136px; height: 136px; translate: calc(var(--dx, 0px) * .6) calc(var(--dy, 0px) * .6); animation: stick .5s .45s both var(--spring); }
 .sticker g { transform-origin: 80px 80px; animation: turn 14s linear infinite; }
 @keyframes turn { to { transform: rotate(360deg); } }
 @keyframes stick { from { transform: scale(0) rotate(-80deg); } }
-.ring { position: absolute; width: 440px; height: 440px; margin: -220px; border: 13px solid var(--ring); border-radius: 50%; outline: 3px solid #fff; pointer-events: none; animation: ring .95s both cubic-bezier(.1, .7, .4, 1); }
+.ring { position: absolute; width: 170px; height: 170px; margin: -85px; border: 7px solid var(--ring); border-radius: 50%; outline: 2px solid #fff; pointer-events: none; animation: ring .8s both cubic-bezier(.1, .7, .4, 1); }
 .ring:nth-of-type(even) { animation-delay: .16s; }
 @keyframes ring { from { transform: scale(.04); opacity: 1; } 60% { opacity: 1; } to { transform: none; opacity: 0; } }
 
-#bar { position: absolute; z-index: 4; right: 24px; top: 22px; display: flex; align-items: center; gap: 22px; height: 50px; padding: 0 7px 0 22px; border-radius: 25px; background: var(--black); font-weight: 600; font-size: 15px; }
+#bar { position: absolute; z-index: 4; right: 30px; top: 30px; display: flex; align-items: center; gap: 22px; height: 50px; padding: 0 7px 0 22px; border-radius: 25px; background: var(--black); font-weight: 600; font-size: 15px; }
 #settings { height: 38px; padding: 0 20px; border: 0; border-radius: 19px; background: #fff; color: var(--black); font: 600 18px Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; cursor: pointer; transition: transform .2s var(--spring); }
 #settings:hover { transform: scale(1.06); }
 .switch { display: flex; align-items: center; gap: 11px; cursor: pointer; }
@@ -57,7 +58,7 @@ h1, h2, .sign { font-family: Bahnschrift, "Segoe UI", sans-serif; font-stretch: 
 
 /* ---- the row of small posters ---- */
 #dock { position: absolute; inset: auto 0 0; height: var(--dock); display: flex; align-items: center; gap: 30px; padding: 0 28px 0 0; background: var(--black); }
-#row { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 10px; height: 170px; margin-top: -32px; padding: 0 40px 40px 48px; overflow-x: auto; scrollbar-width: none; mask: linear-gradient(90deg, #0000 0, #000 48px, #000 calc(100% - 40px), #0000); }
+#row { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 10px; height: 178px; margin-top: -32px; padding: 0 40px 44px 48px; overflow-x: auto; scrollbar-width: none; mask: linear-gradient(90deg, #0000 0, #000 48px, #000 calc(100% - 40px), #0000); }
 #row button {
   position: relative; flex: none; width: 70px; height: 70px; padding: 0; border: 0; border-radius: 16px; background: var(--ground); cursor: pointer;
   transition: width .35s var(--spring), height .35s var(--spring), translate .25s var(--spring), border-radius .35s;
@@ -91,8 +92,8 @@ h1, h2, .sign { font-family: Bahnschrift, "Segoe UI", sans-serif; font-stretch: 
 
 #say { position: fixed; z-index: 6; left: 50%; bottom: calc(var(--dock) + 22px); transform: translate(-50%, 20px); max-width: 80%; padding: 14px 26px; border-radius: 26px; background: #fff; color: var(--black); font: 600 20px/1.25 Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
 #say.on { opacity: 1; transform: translate(-50%, 0); }
-@media (max-height: 760px) { :root { --dock: 118px; } .poster h1 { font-size: min(44vh, 30vw); } .poster h2 { font-size: 38px; margin-top: 20px; } .poster ul { gap: 5px; margin-top: 12px; } .poster li { font-size: 15px; } #row button { width: 58px; height: 58px; } #row button[aria-current=true] { width: 86px; height: 86px; } #update { height: 74px; font-size: 31px; } .sticker { width: 110px; height: 110px; top: 24px; } }
-@media (max-width: 1080px) { #act { gap: 14px; } #update { padding: 0 28px; font-size: 30px; } #how { font-size: 16px; } .poster li { grid-template-columns: 1fr; gap: 2px; } }
+@media (max-height: 760px) { :root { --dock: 124px; } .poster h1 { font-size: min(38vh, 28vw); margin-top: 20px; } .poster h2 { font-size: 36px; margin-top: 18px; } .poster ul { margin-top: 12px; padding: 2px 16px; } .poster li { padding: 7px 0; font-size: 14.5px; } #row button { width: 58px; height: 58px; } #row button[aria-current=true] { width: 86px; height: 86px; } #update { height: 74px; font-size: 31px; } .sticker { width: 104px; height: 104px; } }
+@media (max-width: 1080px) { #act { gap: 14px; } #update { padding: 0 28px; font-size: 30px; } #how { font-size: 16px; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } .ring { display: none; } }
 </style>
 <main id="stage" tabindex="-1" aria-live="polite"></main>
@@ -123,7 +124,7 @@ let ended = false, leaving = false, known = '', guest = '', state = {}, shown = 
 // ---- colours ----
 
 const ink = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); return .299 * r + .587 * g + .114 * b > 118 ? '#141414' : '#ffffff' }
-const color = { me: '#2f9bff', guest: '#ff5a1f', black: '#141414' }
+const color = { me: '#2f9bff', guest: '#ff5a1f', black: '#262626' } // black has to stand out from the frame
 function paint(who, c) {
   color[who] = c
   root.style.setProperty('--' + who, c)
@@ -165,11 +166,21 @@ function poster(r, from) {
     li.append(make('b', kinds[i.kind] || 'Novo'), make('span', i.text))
     list.append(li)
   }
-  words.querySelectorAll('.tag, h1, h2, li').forEach((e, i) => e.style.setProperty('--i', i))
+  words.querySelectorAll('.tag, h1, h2, ul, li').forEach((e, i) => e.style.setProperty('--i', i))
   p.append(art, words)
   if (r.state === 'new') p.append(sticker())
   return p
 }
+
+// settle makes the number as large as the words below it allow.
+function settle(p) {
+  const words = p.querySelector('.words'), n = p.querySelector('h1')
+  n.style.fontSize = ''
+  const used = [...words.children].reduce((sum, e) => { const s = getComputedStyle(e); return sum + e.offsetHeight + parseFloat(s.marginTop) + parseFloat(s.marginBottom) }, 0)
+  const over = used + 44 - words.clientHeight
+  if (over > 0) n.style.fontSize = Math.max(80, parseFloat(getComputedStyle(n).fontSize) - over / .78) + 'px'
+}
+addEventListener('resize', () => document.querySelectorAll('.poster').forEach(settle))
 
 // sticker is a round seal whose words walk around it.
 function sticker() {
@@ -189,6 +200,8 @@ function choose(r) {
     if (on) b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: calm.matches || !$('stage').children.length ? 'auto' : 'smooth' })
   }
 }
+// The button beside the row comes and goes, and the row with it.
+new ResizeObserver(() => $('row').querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' })).observe($('row'))
 function show(r, quiet) {
   if (!r || shown && shown.version === r.version && !quiet) return
   const old = releases.findIndex(x => shown && x.version === shown.version), now = releases.indexOf(r)
@@ -197,9 +210,10 @@ function show(r, quiet) {
   choose(r)
   const run = ++sweep
   while (stage.children.length > 1) stage.firstChild.remove()
-  if (!stage.children.length || quiet || calm.matches) { stage.replaceChildren(p); return }
+  if (!stage.children.length || quiet || calm.matches) { stage.replaceChildren(p); settle(p); return }
   p.style.clipPath = right ? 'inset(0 0 0 100%)' : 'inset(0 100% 0 0)'
   stage.append(p)
+  settle(p)
   slide(p, 0, 1, right, run)
 }
 
@@ -242,6 +256,7 @@ $('stage').addEventListener('pointerdown', e => {
       while (stage.children.length > 1) stage.firstChild.remove()
       p = poster(next, right ? 1 : -1)
       stage.append(p)
+      settle(p)
       stage.classList.add('pulled')
     }
     k = Math.max(0, Math.min(1, (right ? -dx : dx) / w * 1.15))
