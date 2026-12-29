@@ -232,7 +232,7 @@ func startNode(cfg config, acceptTest bool, learned func(address string)) (*node
 	}
 	win.PrioritizeProcess()
 	n.lockMS = win.ForegroundLockTimeout()
-	if n.lockMS == 0 { // left over from a run that was killed
+	if n.lockMS == 0 && !acceptTest { // left over from a run that was killed; during a test the real program may be running
 		n.lockMS = 200000 // the Windows default
 	}
 	win.SetForegroundLockTimeout(0)
