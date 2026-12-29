@@ -508,6 +508,7 @@ func (n *node) live() (v live) {
 	n.lookMu.Unlock()
 	v.Files = n.files.active()
 	v.Windows = n.wins.list()
+	v.Copied = n.past.version()
 	v.Paused, v.Odd, v.Update = n.paused.Load(), n.odd.Load(), n.up.state()
 	place := func(p win.Point, r win.Rect) [2]float64 {
 		part := func(at, from, to int32) float64 {

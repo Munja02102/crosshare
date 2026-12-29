@@ -1,5 +1,18 @@
 [
   {
+    "version": "3.0",
+    "paint": "black",
+    "date": "29.12.2026.",
+    "title": "Most između ekrana",
+    "items": [
+      {"kind": "novo", "text": "Ctrl+Alt+S otvara tvoju stranicu, fajl ili folder kod drugog. Ctrl+Alt+W mu pošalje prozor, ili ga vrati."},
+      {"kind": "novo", "text": "Ctrl+Alt+C pokaže poslednje kopirano sa oba računara. Lozinke se ne pamte."},
+      {"kind": "bolje", "text": "Nov izgled svega, čist i svetao, a taman ako ti je i Windows taman."},
+      {"kind": "bolje", "text": "Ako buduća verzija padne odmah posle ažuriranja, stara se vrati sama."},
+      {"kind": "popravljeno", "text": "Slova više ne odu u pogrešan prozor kad se on sporo otvori."}
+    ]
+  },
+  {
     "version": "2.2",
     "paint": "me",
     "date": "29.12.2026.",

@@ -5,114 +5,89 @@
 <meta name="viewport" content="width=device-width">
 <title>CrosShare</title>
 <style>
-/* A gallery on the same stage and desk as the settings: every version is a large
-   poster that moves. It can be pulled aside by hand, behind a wave, and a click on it says "look here". Below
-   it lies the row of all posters, small and still, and one large button. An update
-   rises through the whole window like water. */
-@view-transition { navigation: auto; }
-::view-transition-group(*) { animation-duration: .4s; animation-timing-function: cubic-bezier(.5, 0, .1, 1); }
-:root { --me: #2f9bff; --guest: #ff5a1f; --ink-me: #141414; --ink-guest: #141414; --black: #141414; --dock: 146px; --spring: cubic-bezier(.3, 1.6, .5, 1); --out: cubic-bezier(.2, .8, .2, 1); }
-* { box-sizing: border-box; }
-html, body { height: 100%; }
-body { margin: 0; min-width: 900px; min-height: 640px; position: relative; overflow: hidden; background: var(--black); color: #fff; font: 16px/1.45 "Segoe UI", sans-serif; }
-button, input { font: inherit; color: inherit; }
-h1, h2, .sign { font-family: Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; }
-
+/*THEME*/
+/* A gallery: every version is one large poster on the calm ground, and below it
+   lies the row of all posters, small and still, with one button. A poster can be
+   pulled aside by hand, behind a wave. An update rises through it like water. */
+:root { --dock: 128px; }
 /* ---- posters ---- */
-#stage { position: absolute; inset: 0 0 var(--dock); overflow: hidden; view-transition-name: stage; outline: 0; cursor: grab; user-select: none; touch-action: pan-y; }
+#stage, #water { position: absolute; inset: var(--bar) var(--edge) calc(var(--dock) + 8px); border-radius: var(--round); overflow: hidden; }
+#stage { outline: 0; cursor: grab; user-select: none; touch-action: pan-y; box-shadow: var(--shade); view-transition-name: stage; }
 #stage.pulled { cursor: grabbing; }
 .poster { position: absolute; inset: 0; overflow: hidden; background: var(--bg); color: var(--ink); }
-.poster img { position: absolute; right: -4%; top: 50%; height: min(102%, 61vw); aspect-ratio: 1; translate: var(--dx, 0) calc(-50% + var(--dy, 0px)); pointer-events: none; }
-.words { position: absolute; left: 40px; top: 0; bottom: 0; width: 48%; display: flex; flex-direction: column; justify-content: center; }
-.poster .words { translate: calc(var(--dx, 0px) * -.3) calc(var(--dy, 0px) * -.3); }
-.tag { align-self: flex-start; padding: 5px 18px 7px; border-radius: 19px; background: var(--ink); color: var(--bg); font: 600 19px/1.3 Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; }
-.poster h1 { margin: 28px 0 0 -.02em; font-size: min(46vh, 31vw); line-height: .78; font-weight: 700; letter-spacing: -.045em; white-space: nowrap; }
-.poster.date h1 { font-size: min(14vh, 8vw); line-height: 1; margin: 14px 0; letter-spacing: 0; }
-.poster h2 { margin: 28px 0 0; font-size: min(52px, 4.5vw); line-height: 1; font-weight: 600; letter-spacing: -.01em; text-wrap: balance; }
-.poster ul { margin: 18px 0 0 -4px; padding: 6px 20px; list-style: none; max-width: 480px; border-radius: 26px; background: color-mix(in srgb, var(--bg) 82%, #fff); }
-.poster li { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: center; padding: 10px 0; font-size: 16px; line-height: 1.32; }
-.poster li + li { border-top: 2px solid color-mix(in srgb, var(--ink) 13%, transparent); }
-.poster li b { min-width: 56px; text-align: center; padding: 1px 10px 3px; border-radius: 13px; background: var(--ink); color: var(--bg); font: 600 15px/1.45 Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; }
-.enter :is(.tag, h1, h2, ul, li) { animation: enter .6s both var(--out); animation-delay: calc(var(--i, 0) * 50ms + 90ms); }
-.enter h1 { animation-name: number; }
-@keyframes enter { from { opacity: 0; transform: translateX(calc(var(--from) * 80px)); } }
-@keyframes number { from { opacity: 0; transform: translateX(calc(var(--from) * 160px)) skewX(calc(var(--from) * -14deg)); } }
-/* the sticker on a version you do not have yet */
-.sticker { position: absolute; right: 30px; bottom: 28px; width: 136px; height: 136px; translate: calc(var(--dx, 0px) * .6) calc(var(--dy, 0px) * .6); animation: stick .5s .45s both var(--spring); }
-.sticker g { transform-origin: 80px 80px; animation: turn 14s linear infinite; }
-@keyframes turn { to { transform: rotate(360deg); } }
-@keyframes stick { from { transform: scale(0) rotate(-80deg); } }
-.ring { position: absolute; width: 170px; height: 170px; margin: -85px; border: 7px solid var(--ring); border-radius: 50%; outline: 2px solid #fff; pointer-events: none; animation: ring .8s both cubic-bezier(.1, .7, .4, 1); }
+.poster img { position: absolute; right: -1%; top: 50%; height: min(100%, 56vw); aspect-ratio: 1; translate: var(--dx, 0) calc(-50% + var(--dy, 0px)); pointer-events: none; }
+.words { position: absolute; left: 40px; top: 0; bottom: 0; width: 46%; display: flex; flex-direction: column; justify-content: center; }
+.tag { font-weight: 600; font-size: 16px; }
+.poster h1 { margin: 22px 0 0 -.03em; font: 700 min(33vh, 22vw)/.78 var(--sign); font-stretch: 75%; letter-spacing: -.045em; white-space: nowrap; }
+.poster.date h1 { font-size: min(12vh, 7vw); line-height: 1; margin: 12px 0; letter-spacing: 0; }
+.poster h2 { margin: 26px 0 0; font: 600 min(38px, 3.6vw)/1.05 var(--sign); font-stretch: 75%; text-wrap: balance; }
+.poster ul { margin: 14px 0 0; padding: 0; list-style: none; max-width: 470px; }
+.poster li { padding: 9px 0; font-size: 15.5px; line-height: 1.38; font-weight: 600; text-wrap: pretty; }
+.poster li + li { border-top: 1.5px solid color-mix(in srgb, var(--ink) 16%, transparent); }
+.poster li b { display: block; font-size: 13px; line-height: 1.4; font-weight: 600; opacity: .72; }
+.tight li { padding: 5px 0 !important; }
+.tight li b { display: none; }
+.tight h2 { margin-top: 12px !important; }
+.enter :is(.tag, h1, h2, li) { animation: enter .5s both var(--out); animation-delay: calc(var(--i, 0) * 40ms + 60ms); }
+@keyframes enter { from { opacity: 0; transform: translateX(calc(var(--from) * 50px)); } }
+.ring { position: absolute; width: 150px; height: 150px; margin: -75px; border: 5px solid var(--ring); border-radius: 50%; outline: 2px solid #fff; pointer-events: none; animation: ring .8s both cubic-bezier(.1, .7, .4, 1); }
 .ring:nth-of-type(even) { animation-delay: .16s; }
 @keyframes ring { from { transform: scale(.04); opacity: 1; } 60% { opacity: 1; } to { transform: none; opacity: 0; } }
 
-#bar { position: absolute; z-index: 4; right: 18px; top: 18px; display: flex; gap: 8px; }
-#bar button { height: 44px; padding: 0 21px 1px; border: 0; border-radius: 22px; background: var(--black); color: #fff; font: 600 19px Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; cursor: pointer; transition: transform .2s var(--spring); }
-#bar button:hover:not(:disabled) { transform: scale(1.05); }
-#bar button:disabled { color: #a8a8a8; cursor: default; }
-
 /* ---- the row of small posters ---- */
-#dock { position: absolute; inset: auto 0 0; height: var(--dock); display: flex; align-items: center; gap: 30px; padding: 0 28px 0 0; background: var(--black); view-transition-name: desk; }
-#row { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 10px; height: 178px; margin-top: -32px; padding: 0 40px 44px 48px; overflow-x: auto; scrollbar-width: none; mask: linear-gradient(90deg, #0000 0, #000 48px, #000 calc(100% - 40px), #0000); }
-#row button {
-  position: relative; flex: none; width: 70px; height: 70px; padding: 0; border: 0; border-radius: 16px; background: var(--ground); cursor: pointer;
-  transition: width .35s var(--spring), height .35s var(--spring), translate .25s var(--spring), border-radius .35s;
-}
-#row button img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; pointer-events: none; }
-#row button:hover { translate: 0 -7px; }
-#row button[aria-current=true] { width: 108px; height: 108px; border-radius: 24px; box-shadow: 0 0 0 5px var(--black), 0 0 0 9px #fff; margin: 0 8px; }
-#row button[data-dark]:not([aria-current=true]) { box-shadow: inset 0 0 0 3px #4a4a4a; }
-#row button::after { content: attr(data-note); position: absolute; left: -12px; right: -12px; bottom: -28px; font: 600 17px/20px Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; color: #c4c4c4; text-align: center; white-space: nowrap; }
-#row button[aria-current=true]::after { color: #fff; bottom: -32px; }
-#row .new::before { content: ""; position: absolute; z-index: 1; right: -5px; top: -5px; width: 18px; height: 18px; border: 4px solid var(--black); border-radius: 50%; background: var(--guest); animation: beat 1.4s infinite; }
-@keyframes beat { 50% { transform: scale(1.35); } }
-#act { flex: none; display: flex; align-items: center; gap: 22px; }
-#how { margin: 0; max-width: 24ch; text-align: right; text-wrap: balance; font: 600 19px/1.2 Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; }
-#update { position: relative; height: 90px; padding: 0 44px; border: 0; border-radius: 45px; overflow: hidden; background: var(--guest); color: var(--ink-guest); font: 700 38px Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; letter-spacing: -.01em; white-space: nowrap; cursor: pointer; transition: transform .25s var(--spring), box-shadow .2s; }
-#update span { position: relative; }
-#update svg { position: absolute; left: 0; bottom: 0; width: 200%; height: 62%; fill: color-mix(in srgb, var(--guest) 72%, #fff); animation: drift 3.2s linear infinite; transition: height .4s var(--out); }
-#update:hover:not(:disabled) svg { height: 100%; }
-@keyframes drift { to { transform: translateX(-50%); } }
-#update:hover:not(:disabled) { transform: scale(1.05); box-shadow: 0 0 0 5px #fff; }
-#update:active:not(:disabled) { transform: scale(.97); }
-:is(button, input):focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
-#stage:focus-visible { outline: 4px solid #fff; outline-offset: -8px; }
+#dock { position: absolute; inset: auto var(--edge) 0; height: var(--dock); display: flex; align-items: center; gap: 26px; view-transition-name: desk; }
+#row { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 9px; height: 104px; margin-left: -6px; padding: 10px 46px 0 6px; overflow-x: auto; scrollbar-width: none; mask: linear-gradient(90deg, #000 calc(100% - 40px), #0000); }
+#row button { position: relative; flex: none; width: 58px; height: 58px; padding: 0; border: 0; border-radius: 15px; background: var(--ground); transition: translate .2s var(--out), box-shadow .2s; }
+#row button img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; pointer-events: none; background: var(--paper); }
+#row button:hover { translate: 0 -3px; }
+#row button[aria-current=true] { box-shadow: 0 0 0 3px var(--ground), 0 0 0 5.5px var(--ink); }
+#row button::after { content: attr(data-note); position: absolute; left: -10px; right: -10px; top: 68px; font-weight: 600; font-size: 13.5px; line-height: 18px; color: var(--soft); text-align: center; white-space: nowrap; }
+#row button[aria-current=true]::after { color: var(--ink); }
+#row .new::before { content: ""; position: absolute; z-index: 1; right: -4px; top: -4px; width: 13px; height: 13px; border: 3px solid var(--ground); border-radius: 50%; box-sizing: content-box; background: var(--guest); }
+#act { flex: none; display: flex; align-items: center; gap: 12px; }
+#how { max-width: 26ch; margin-right: 6px; text-align: right; text-wrap: balance; font-weight: 600; font-size: 15px; line-height: 1.3; color: var(--soft); }
+#update { height: 60px; padding: 0 30px 1px; border-radius: 18px; background: var(--guest); color: var(--ink-guest); font-size: 18.5px; }
 
 /* ---- the water ---- */
-#water { position: absolute; z-index: 5; inset: 0; background: var(--bg); color: var(--ink); clip-path: inset(100% 0 0 0); pointer-events: none; }
+#water { z-index: 2; background: var(--bg); color: var(--ink); clip-path: inset(100% 0 0 0); pointer-events: none; }
 #water .words { width: auto; }
-#water h1 { margin: 0 0 0 -.05em; font-size: min(78vh, 48vw); line-height: .8; letter-spacing: -.045em; white-space: nowrap; }
-#water h1.date { font-size: 11vw; }
-#water p { margin: 40px 0 0; font: 600 56px/1.1 Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; }
-
-#say { position: fixed; z-index: 6; left: 50%; bottom: calc(var(--dock) + 22px); transform: translate(-50%, 20px); max-width: 80%; padding: 14px 26px; border-radius: 26px; background: #fff; color: var(--black); font: 600 20px/1.25 Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
-#say.on { opacity: 1; transform: translate(-50%, 0); }
-/* Nobody is looking: whatever would move for ever stands still. */
-.resting :is(.sticker g, #update svg), .resting #row .new::before { animation-play-state: paused; }
-@media (max-height: 760px) { :root { --dock: 124px; } .poster h1 { font-size: min(38vh, 28vw); margin-top: 20px; } .poster h2 { font-size: 36px; margin-top: 18px; } .poster ul { margin-top: 12px; padding: 2px 16px; } .poster li { padding: 7px 0; font-size: 14.5px; } #row button { width: 58px; height: 58px; } #row button[aria-current=true] { width: 86px; height: 86px; } #update { height: 74px; font-size: 31px; } .sticker { width: 104px; height: 104px; } }
-@media (max-width: 1080px) { #act { gap: 14px; } #update { padding: 0 28px; font-size: 30px; } #how { font-size: 16px; } }
-@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } .ring { display: none; } }
-</style>
+#water h1 { margin: 0 0 0 -.04em; font: 700 min(56vh, 34vw)/.8 var(--sign); font-stretch: 75%; letter-spacing: -.045em; white-space: nowrap; }
+#water h1.date { font-size: 9vw; }
+#water p { margin: 34px 0 0; font: 600 38px/1.1 var(--sign); font-stretch: 75%; }
+#say { bottom: calc(var(--dock) + 26px); }
+@media (max-height: 760px) { :root { --dock: 116px; } .poster h1 { font-size: min(27vh, 20vw); margin-top: 14px; } .poster h2 { font-size: 28px; margin-top: 18px; } .poster ul { margin-top: 8px; } .poster li { padding: 6px 0; font-size: 14.5px; } #update { height: 52px; padding: 0 22px 1px; font-size: 16.5px; } }
+@media (prefers-reduced-motion: reduce) { .ring { display: none; } }</style>
+<header id="bar">
+  <div id="mark"><svg viewBox="0 0 34 26" aria-hidden="true"><path fill="var(--me)" d="M4 0h9a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4V4a4 4 0 0 1 4-4z"/><path fill="var(--guest)" d="M22 0h8a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4h-8a4 4 0 0 1-4-4V4a4 4 0 0 1 4-4z"/><path fill="#fff" d="M11 5v15l3.4-3.2 2.4 5.4 2.4-1-2.4-5.2h4.4z"/></svg><span>CrosShare</span></div>
+  <nav aria-label="Podešavanja">
+    <button type="button" data-tab="sada">Sada</button>
+    <button type="button" data-tab="ti">Ti</button>
+    <button type="button" data-tab="gost">Gost</button>
+    <button type="button" data-tab="prelaz">Prelaz</button>
+    <button type="button" data-tab="kopirano">Kopirano</button>
+    <button type="button" data-tab="precice">Prečice</button>
+    <button type="button" data-tab="veza">Veza</button>
+    <button type="button" data-tab="program">Program</button>
+  </nav>
+  <button type="button" class="solid" id="here" aria-current="page">Verzije</button>
+</header>
 <main id="stage" tabindex="-1" aria-live="polite"></main>
-<div id="bar">
-  <button type="button" id="back" hidden></button>
-  <button type="button" id="search">Proveri ima li nove</button>
-  <button type="button" id="settings">Podešavanja</button>
-</div>
-<nav id="dock" aria-label="Verzije">
+<section id="dock" aria-label="Verzije">
   <div id="row"></div>
   <div id="act">
     <p id="how" role="status"></p>
-    <button type="button" id="update" hidden><svg viewBox="0 0 400 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 14C50 -4 50 32 100 14S150 -4 200 14S250 32 300 14S350 -4 400 14V60H0Z"/></svg><span></span></button>
+    <button type="button" class="solid quiet" id="back" hidden></button>
+    <button type="button" class="solid quiet" id="search">Proveri ima li nove</button>
+    <button type="button" class="solid" id="update" hidden><span></span></button>
   </div>
-</nav>
+</section>
 <div id="water" aria-hidden="true"><div class="words"><h1></h1><p>Preuzimam…</p></div></div>
 <div id="say" role="alert"></div>
 
 <script>
 'use strict'
 const $ = id => document.getElementById(id)
-const token = location.hash.slice(1)
+const token = location.hash.slice(1).split('.')[0]
 const ask = (path, body) => fetch(path, { method: body ? 'POST' : 'GET', headers: { 'X-Token': token }, body: body && JSON.stringify(body) })
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
 const root = document.documentElement
@@ -120,8 +95,8 @@ let ended = false, leaving = false, known = '', guest = '', state = {}, shown = 
 
 // ---- colours ----
 
-const ink = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); return .299 * r + .587 * g + .114 * b > 118 ? '#141414' : '#ffffff' }
-const color = { me: '#2f9bff', guest: '#ff5a1f', black: '#262626' } // black has to stand out from the frame
+const ink = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); return .299 * r + .587 * g + .114 * b > 118 ? '#15171c' : '#ffffff' }
+const color = { me: '#2f9bff', guest: '#ff5a1f', black: '#262a33' } // black has to stand out from a dark ground
 function paint(who, c) {
   color[who] = c
   root.style.setProperty('--' + who, c)
@@ -176,35 +151,31 @@ function poster(r, from) {
   art.redo = () => art.src = picture(r, resting)
   art.draggable = false
   const words = make('div', '', 'words'), list = make('ul')
-  words.append(make('div', r.state === 'mine' ? 'Tvoja verzija' : r.date, 'tag'), make('h1', r.version), make('h2', r.title), list)
+  words.append(make('div', r.state === 'mine' ? 'Tvoja verzija' : r.state === 'new' ? 'Nova verzija' : r.date, 'tag'), make('h1', r.version), make('h2', r.title), list)
   for (const i of r.items || []) {
     const li = make('li')
-    li.append(make('b', kinds[i.kind] || 'Novo'), make('span', i.text))
+    li.append(make('b', kinds[i.kind] || 'Novo'), i.text)
     list.append(li)
   }
-  words.querySelectorAll('.tag, h1, h2, ul, li').forEach((e, i) => e.style.setProperty('--i', i))
+  words.querySelectorAll('.tag, h1, h2, li').forEach((e, i) => e.style.setProperty('--i', i))
   p.append(art, words)
-  if (r.state === 'new') p.append(sticker())
   return p
 }
 
 // settle makes the number as large as the words below it allow.
 function settle(p) {
   const words = p.querySelector('.words'), n = p.querySelector('h1')
+  const over = () => [...words.children].reduce((sum, e) => { const s = getComputedStyle(e); return sum + e.offsetHeight + parseFloat(s.marginTop) + parseFloat(s.marginBottom) }, 48) - words.clientHeight
   n.style.fontSize = ''
-  const used = [...words.children].reduce((sum, e) => { const s = getComputedStyle(e); return sum + e.offsetHeight + parseFloat(s.marginTop) + parseFloat(s.marginBottom) }, 0)
-  const over = used + 44 - words.clientHeight
-  if (over > 0) n.style.fontSize = Math.max(80, parseFloat(getComputedStyle(n).fontSize) - over / .78) + 'px'
+  p.classList.remove('tight')
+  for (const tight of [false, true]) {
+    if (over() <= 0) return
+    // A long list on a small window goes without the kinds of its lines.
+    p.classList.toggle('tight', tight)
+    if (over() > 0) n.style.fontSize = Math.max(64, parseFloat(getComputedStyle(n).fontSize) - over() / .78) + 'px'
+  }
 }
 addEventListener('resize', () => document.querySelectorAll('.poster').forEach(settle))
-
-// sticker is a round seal whose words walk around it.
-function sticker() {
-  const e = make('div', '', 'sticker')
-  e.setAttribute('aria-label', 'Nova verzija')
-  e.innerHTML = `<svg viewBox="0 0 160 160"><circle cx="80" cy="80" r="80" fill="var(--ink)"/><g fill="var(--bg)" font-family="Bahnschrift, Segoe UI" font-weight="700" font-size="21.5" letter-spacing="1.6"><path id="round" d="M80 80m-57 0a57 57 0 1 1 114 0a57 57 0 1 1 -114 0" fill="none"/><text><textPath href="#round" textLength="352">NOVA VERZIJA • NOVA VERZIJA •</textPath></text></g><path transform="translate(63 48) scale(3.1)" fill="var(--bg)" d="M0 0V17L4 13.2L6.8 19.6L9.6 18.4L6.9 12.2H12.2Z"/></svg>`
-  return e
-}
 
 // show brings in the poster of a version behind a wave.
 let sweep = 0
@@ -350,8 +321,7 @@ async function load() {
     b.type = 'button'
     b.dataset.version = r.version
     b.dataset.note = isDate(r.version) ? r.version.slice(0, 6) : r.version + (r.state === 'mine' ? ', tvoja' : '')
-    b.style.setProperty('--ground', ground(r))
-    if (ground(r) === color.black) b.dataset.dark = ''
+    b.style.setProperty('--paper', ground(r))
     b.setAttribute('aria-label', `Verzija ${r.version}, ${r.title}`)
     b.onclick = () => show(r)
     return b
@@ -370,7 +340,7 @@ let level = 0, goal = 0, moving = false
 function rise(t) {
   // It slows down before the top, because nobody knows how long a download takes.
   level = calm.matches ? goal : level + (goal - level) * (goal === 1 || state.part ? .1 : .022)
-  const w = innerWidth, h = innerHeight, y = h * (1 - level), s = Math.max(0, Math.min(1, level * 10, (1 - level) * 10)), pts = []
+  const w = $('water').clientWidth, h = $('water').clientHeight, y = h * (1 - level), s = Math.max(0, Math.min(1, level * 10, (1 - level) * 10)), pts = []
   for (let i = 0; i <= 36; i++) {
     const x = i / 36 * w
     pts.push(`${x.toFixed(1)}px ${(y + s * (20 * Math.sin(x / 150 + t / 420) + 9 * Math.sin(x / 58 - t / 260))).toFixed(1)}px`)
@@ -395,6 +365,7 @@ function update(v) {
   if (key !== known) { known = key; load().catch(() => {}) }
   const busy = state.state === 'loading', offer = state.state === 'offer'
   $('update').hidden = !offer && !busy
+  $('search').hidden = offer || busy
   $('update').disabled = busy
   const part = busy && state.part ? Math.round(state.part * 100) + '%' : ''
   $('water').querySelector('p').textContent = part === '100%' ? 'Proveravam…' : 'Preuzimam ' + (part || '…')
@@ -439,7 +410,7 @@ $('search').onclick = async () => {
   b.textContent = 'Proveri ima li nove'
   b.disabled = ended
 }
-$('settings').onclick = () => { leaving = true; location.replace('/#' + token) }
+for (const b of document.querySelectorAll('nav [data-tab]')) b.onclick = () => { leaving = true; location.replace('/#' + token + '.' + b.dataset.tab) }
 
 let sayTimer = 0
 function say(text, stay) {

@@ -143,7 +143,7 @@ func upperFirst(s string) string {
 
 func nameFiles(paths []string) string {
 	if len(paths) == 1 {
-		return filepath.Base(paths[0])
+		return shorten(filepath.Base(paths[0]), 48)
 	}
 	return describeCount(len(paths))
 }

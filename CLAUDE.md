@@ -41,11 +41,13 @@ Putanje su iz `program/`, a one koje počinju kosom crtom iz korena:
 
 | Fajl | Sadržaj |
 |---|---|
-| `main.go` | Ulaz, argumenti `-config`, `-viewer`, `-drag`, `-mirror`, `-restarted`, `-settings`, `-news`, `-version`, `-describe` i `-sign`, jedna instanca, gašenje i ponovno pokretanje posle izmene veze. |
+| `main.go` | Ulaz, argumenti `-config`, `-viewer`, `-drag`, `-mirror`, `-restarted`, `-settings`, `-news`, `-version`, `-describe`, `-sign`, `-guard` i `-took`, jedna instanca, gašenje i ponovno pokretanje posle izmene veze. |
 | `node.go` | `config.json` i `node`, koji povezuje sve delove. Prijem poruka (`node.frame`) i fajlovi preko `prefetch_mb`. |
-| `settings.go`, `settings.html` | Prozor Podešavanja: lokalni HTTP server (127.0.0.1, token) i stranica u Edge prozoru. Stranica ima scenu (`acts`, po jedan čin za svaku karticu) i sto sa kontrolama. |
+| `settings.go`, `settings.html` | Prozor Podešavanja: lokalni HTTP server (127.0.0.1, token) i stranica u Edge prozoru. Stranica ima dva monitora sa mostom (`acts`, po jedan čin za svaku temu) i karticu sa kontrolama. |
+| `theme.css` | Boje, traka na vrhu i kontrole za obe stranice. `settings.go` ga ubaci umesto `/*THEME*/`. |
 | `autostart.go` | Pokretanje sa Windowsom kroz Task Scheduler (zadatak `CrosShare`). |
 | `update.go` | Nove verzije sa GitHub-a, sa drugog računara ili iz foldera `nova`: ponuda, provera, zamena `.exe` fajla i povratak na prethodnu. |
+| `guard.go` | Stari program minut čuva novi (`-guard`) i vrati se ako novi padne. |
 | `online.go` | Čitanje i preuzimanje verzije sa GitHub-a, potpis i provera potpisa. |
 | `versions.html` | Prozor Verzije (launcher). Služi ga isti server kao Podešavanja, na adresi `/verzije`. |
 | `art/` | Animirani poster za svaku verziju. Ugrađen je u program i putuje sa opisom verzije na drugi računar. |
@@ -53,6 +55,9 @@ Putanje su iz `program/`, a one koje počinju kosom crtom iz korena:
 | `discover.go` | Pronalaženje drugog računara u mreži (UDP poziv potpisan ključem). |
 | `arbiter.go` | Srce programa: čiji je fokus, čiji je pravi kursor, redovi čekanja i prelazak preko ivice. |
 | `drag.go` | Prevlačenje fajlova: pomoćni proces (`-drag`) sa pravima Explorera, razgovor sa njim i čitanje velikih fajlova u delovima. |
+| `hotkeys.go` | Prečice Ctrl+Alt+S, W i C, i `captor`: spisak koji dobija tastere jedne osobe bez fokusa. |
+| `send.go` | „Pošalji na drugi ekran“: šta je u prozoru, provera adrese, čuvanje i otvaranje fajlova. |
+| `history.go` | Istorija kopiranog i prepoznavanje lozinki. |
 | `mirror.go` | Prevučeni prozori: ko je gde, poruke između računara, paljenje i gašenje pomoćnog procesa i treće veze. |
 | `mirror_helper.go` | Pomoćni proces (`-mirror`): snima prozore ovog računara i prikazuje one sa drugog, sa menijima, dijalozima i trakom. |
 | `hook.go` | Low-level hook za miš i tastaturu, prosleđuje unos arbiteru. |
@@ -63,9 +68,10 @@ Putanje su iz `program/`, a one koje počinju kosom crtom iz korena:
 | `circles.go` | „Vidi ovo“: krugovi oko miša dok se drži Ctrl+Alt+A. |
 | `tray.go` | Ikona pored sata i meni na desni klik. |
 | `panel.go` | Panel koji se otvara klikom na ikonu. Program ga crta sam, bez Edge-a, da bi se otvorio odmah. |
-| `canvas.go` | Crtanje oblika i teksta za panel. |
+| `sheet.go` | Svetla i tamna tema za ono što program sam crta, kratke poruke i spisak kopiranog. |
+| `canvas.go` | Crtanje oblika i teksta. |
 | `console.go` | Konzola sa porukama. To je drugi proces istog programa (`-viewer`). |
-| `internal/win/` | Win32 pozivi: `win.go` (unos, fokus, prozori, hook), `desktop.go` (clipboard, slojeviti prozori), `shell.go` (ikona, meni, konzola), `ole.go` (COM za prevlačenje), `capture.go` (hvatanje i poređenje slika na grafičkoj karti), `video.go` (H.264 i prikaz), `group.go` (koji prozori idu zajedno, meniji, pomeranje), `priority.go`. |
+| `internal/win/` | Win32 pozivi: `win.go` (unos, fokus, prozori, hook), `desktop.go` (clipboard, slojeviti prozori), `shell.go` (ikona, meni, konzola), `ole.go` (COM za prevlačenje), `capture.go` (hvatanje i poređenje slika na grafičkoj karti), `video.go` (H.264 i prikaz), `group.go` (koji prozori idu zajedno, meniji, pomeranje), `look.go` (adresa iz pregledača i izabrani fajlovi preko COM-a, otvaranje, tamna tema), `priority.go`. |
 | `/.github/` | `izdanja.ps1` od oznaka i `changelog.json` pravi izdanja za sve verzije koje ih nemaju. Sa `-Proba` samo ispiše šta bi uradio. |
 | `/docs/slike/` | Slike za README.md. |
 | `/tools/release.ps1` | Pravi gotovu verziju od grane `main` u folder `nova`, a sa `-GitHub` je i objavi. |
@@ -76,12 +82,15 @@ Putanje su iz `program/`, a one koje počinju kosom crtom iz korena:
 | `discover_test.go`, `update_test.go` | Testovi pronalaženja, ažuriranja i pauze. Ne diraju miš. |
 | `online_test.go` | Ažuriranje sa GitHub-a, protiv lokalnog servera. Testovi nikad ne idu na internet. |
 | `speed_test.go` | Merenje onoga što program najčešće radi: `go test -run XXX -bench .`. Ne dira miš. |
+| `focus_test.go`, `guard_test.go` | Čiji je prozor posle klika, i povratak posle pada. Ne diraju miš. |
+| `send_test.go` | Lozinke, adrese, prečice, slanje fajlova. Ne dira miš. |
+| `sheet_test.go` | Poruke i spisak kopiranog. Pojave se na trenutak na ekranu, miš i fokus se ne diraju. Sa `CROSSHARE_PICTURE=<folder>` snimi slike. |
 | `circles_test.go` | Prečica i krugovi. Krugovi se na trenutak pojave u uglu ekrana, miš se ne dira. |
 | `panel_test.go` | Izgled i dugmad panela. Sa `CROSSHARE_PICTURE=<folder>` snimi slike. |
 | `autostart_test.go` | Pravi zadatak pod drugim imenom, pokreće ga i briše. |
 | `drag_test.go`, `internal/win/ole_test.go` | Testovi prevlačenja bez miša; fajlovi se daju pravom Exploreru. |
 | `mirror_test.go`, `internal/win/video_test.go` | Slika prozora od početka do kraja, sa merenjem kašnjenja. Njihovi prozori stoje iza ostalih i ne diraju miš. |
-| `desktop_test.go`, `drag_desktop_test.go`, `mirror_desktop_test.go`, `bench_test.go` | Test na pravom desktopu i merenje kašnjenja. **Pomeraju miš i kucaju.** |
+| `desktop_test.go`, `drag_desktop_test.go`, `mirror_desktop_test.go`, `shortcuts_desktop_test.go`, `bench_test.go` | Test na pravom desktopu i merenje kašnjenja. **Pomeraju miš i kucaju.** |
 
 ## Na šta paziti u kodu
 
@@ -102,16 +111,22 @@ Putanje su iz `program/`, a one koje počinju kosom crtom iz korena:
 - Adrese Go promenljivih za COM u `capture.go` i `video.go` idu kroz `ptr`, koji ih drži na mestu.
 - COM objekte u `ole.go` drži mapa `alive`. Sve iz tog fajla radi na jednoj niti koja je pozvala `OleInit`. Ako se ta nit gasi pre procesa, prvo mora `OleDone`, inače program padne.
 - Da li se program pokreće sa Windowsom zna samo Task Scheduler, a ne `config.json`. Ključ Run ne odgovara, jer ne može da pokrene program kao administrator.
-- Izgled prozora: polovine su boje korisnika, pa tekst uvek koristi `--ink-me` i `--ink-guest`, koje se računaju iz boje.
+- Izgled prozora: monitori su boje korisnika, pa tekst na njima uvek koristi `--ink-me` i `--ink-guest`, koje se računaju iz boje.
 - Program iz foldera `nova` ne pokreći pre nego što korisnik klikne **Ažuriraj**. Podaci o njemu se čitaju iz `verzija.json`.
 - Poster je SVG 800x800 bez skripti, animiran CSS-om. Boje se pišu kao `{me}`, `{guest}`, `{bg}`, `{ink}`, `{inkme}` i `{inkguest}`, a podlogu bira `paint` u `changelog.json` (`me`, `guest` ili `black`). Prikazuje se samo kao slika, jer može da stigne sa drugog računara.
 - Tajmer za krugove (`circles.go`) radi samo dok se prečica drži. `arbiter.noteSee` guta slovo A dok je pritisnuto, i pošto se Ctrl pusti, da se ne otkuca.
 - Prečice koje se drže moraju da mogu levom rukom, jer desna drži miš. Ctrl+Alt+Space ne koristi, jer ga koristi Claude aplikacija.
-- Posteri u Verzijama sami smanje broj (`settle`) kad je spisak duži, pa najviše pet stavki staje. Crna podloga postera je `#262626`, da se vidi na okviru.
-- Izgled proveri i u najmanjoj veličini: 900×640 za oba prozora, i sa zamenjenim stranama.
-- U Podešavanjima `flood` prvo pusti boju preko polovine, pa tek onda `paint` promeni podlogu. Umanjeni posteri u Verzijama su zamrznuti (`frozen`), jer bi osam animacija trošilo više od velike.
-- Na sceni svako ima svoj red: imena gore, miševi između `view.top` i `view.foot`, fajlovi na dnu. **Ništa što se pomera ne sme da pređe preko teksta ili kontrole.** Na to se korisnik izričito žalio. Isto važi za panel.
+- Posteri u Verzijama sami smanje broj (`settle`) kad je spisak duži, pa najviše pet stavki staje. Crna podloga postera je `#262a33`, da se vidi i na tamnoj podlozi.
+- Izgled proveri i u najmanjoj veličini: 900×640 za oba prozora, sa zamenjenim stranama i u tamnoj temi.
+- U Podešavanjima `flood` prvo pusti boju preko monitora, pa tek onda `paint` promeni podlogu. Umanjeni posteri u Verzijama su zamrznuti (`frozen`), jer bi osam animacija trošilo više od velike.
+- Na monitorima svako ima svoj red: imena gore, miševi između `view.top` i `view.foot`, fajlovi na dnu. **Ništa što se pomera ne sme da pređe preko teksta ili kontrole.** Na to se korisnik izričito žalio. Isto važi za panel. Ko menja monitor, ide preko mosta.
 - Svaka animacija mora nešto da objasni. Novo podešavanje zato dobija i svoj deo u `acts`. **Kad prozor nije ispred, ili ga niko ne dira 40 s (Verzije 20 s), sve mora da miruje** (`rest`), a program mu se javlja jednom u sekundi (`/pace`). Verzija 2.0 je bez toga trošila 15% procesora. Svaka nova beskonačna animacija mora u pravilo `.resting`.
+- `awaitClick` čeka da kliknuti prozor dođe napred pre nego što se zapamti čiji je. Bez toga sva slova odu u pogrešan prozor kad je on spor.
+- Spisak kopiranog i poruke nikad ne uzimaju fokus, jer on može da pripada drugom korisniku.
+- Ono što stigne sa drugog računara otvara pomoćni proces `-drag`, a nikad glavni, jer bi se inače otvorilo kao administrator. Programi se ne pokreću (`runsCode`), nego se samo pokažu.
+- `clipPart` vrste `partSecret` znači „ne pamti“. Lozinka ne sme u istoriju ni na jednom računaru, a u prozor ide samo početak teksta.
+- `-guard` pokreće stari `.exe.old`. Zato `-guard`, `-took` i `-config` moraju da ostanu isti.
+- U PowerShell-u naši navodnici „ “ unutar običnih dvostrukih prekidaju tekst. Za izmene fajlova koristi jednostruke ili alat Edit.
 - Potpis verzije koristi ključ izveden iz `key`, sa oznakom `"crosshare release v1"`. Ako se oznaka promeni, stari programi odbijaju nove verzije. Isto važi za polja `note` i `sig` i za imena `izdanje.json`, `crosshare.exe` i `v<broj>` na strani Releases.
 - `readFrameInto` ponovo koristi istu memoriju za `msgData`, pa sadržaj te poruke ne sme da se čuva posle obrade.- Panel se crta oko 60 puta u sekundi dok je otvoren. Donji deo se crta samo kad se promeni ono što prikazuje (`stillKey`).
 - Između stranica prozora prelazi se sa `location.replace`, jer stranica sa istorijom ne može sama da zatvori prozor.
@@ -126,7 +141,7 @@ Odluke korisnika koje ne treba menjati bez pitanja:
 - Prenosi se samo slika prozora koji korisnik sam prevuče, nikad ceo ekran. Kad ništa nije prevučeno, to ne sme ništa da troši.
 - Prihvaćeno ograničenje: dok jedan drži dugme miša, drugi čeka.
 - Program na internetu radi samo jedno: sa GitHub-a preuzima nove verzije (korisnik je to tražio za 2.0). Ne šalje ništa o korisniku ni o računaru, a gledanje može da se isključi (`online_updates`).
-- Izgled treba da bude hrabar i svoj, ne obična kontrolna tabla. Drži se postojećeg jezika: velike površine u bojama korisnika, ogroman Bahnschrift, crna `#141414`, ivica kao struna i miš kao znak. Novi izgled uvek pogledaj na slici pre nego što kažeš da je gotov.
+- Izgled treba da bude **čist** i svoj, ne obična kontrolna tabla (za 3.0 je korisnik tražio „lepše i više clean“). Drži se postojećeg jezika: mirna svetla ili tamna podloga, jedna kartica, dva monitora u bojama korisnika sa mostom između, Bahnschrift samo za imena i velike brojeve, miš kao znak. Boje korisnika idu samo tamo gde nešto pripada nekome. Novi izgled uvek pogledaj na slici pre nego što kažeš da je gotov.
 
 ## Izgradnja i provera
 
@@ -139,12 +154,13 @@ go test .
 go build -trimpath -ldflags "-s -w -H windowsgui" -o crosshare.exe .
 ```
 
-`go test .` je bezbedan dok korisnik radi. Traje oko 25 s, pa ga ubrzaj: izgradi test jednom (`go test -c`) i pusti dve grupe istovremeno, sa `-test.run` i `-test.skip`. Merenja kašnjenja i testove na desktopu ne puštaj istovremeno ni sa čim, jer računar ima samo dva jezgra (Celeron G5905T, UHD 610) i brojevi više ne važe. Sledeća četiri **pomeraju miš i kucaju**, pa pitaj korisnika pre pokretanja i reci mu da ne dira računar:
+`go test .` je bezbedan dok korisnik radi. Traje oko 25 s, pa ga ubrzaj: izgradi test jednom (`go test -c`) i pusti dve grupe istovremeno, sa `-test.run` i `-test.skip`. Merenja kašnjenja i testove na desktopu ne puštaj istovremeno ni sa čim, jer računar ima samo dva jezgra (Celeron G5905T, UHD 610) i brojevi više ne važe. Sledećih pet **pomera miš i kuca**, pa pitaj korisnika pre pokretanja i reci mu da ne dira računar:
 
 ```powershell
 $env:CROSSHARE_DESKTOP_TEST='1'; go test -count=1 -v -run TestDesktop .       # oko 30 s
 $env:CROSSHARE_DESKTOP_TEST='1'; go test -count=1 -v -run TestDragDesktop .   # oko 6 s, prevlačenje fajlova
 $env:CROSSHARE_DESKTOP_TEST='1'; go test -count=1 -v -run TestWindowDesktop . # oko 10 s, prevlačenje prozora
+$env:CROSSHARE_DESKTOP_TEST='1'; go test -count=1 -v -run TestShortcutsDesktop . # prečice, otvara Edge i Explorer
 $env:CROSSHARE_BENCH='1'; go test -count=1 -v -run TestBench .            # oko 40 s
 ```
 

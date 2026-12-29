@@ -2,6 +2,7 @@ package win
 
 import (
 	"runtime"
+	"strings"
 	"syscall"
 	"time"
 	"unsafe"
@@ -88,6 +89,18 @@ var (
 	pSetBkMode         = gdi32.NewProc("SetBkMode")
 )
 
+// typeface turns the name of a face into what Windows knows, and its weight. The
+// plain "Segoe UI" is the bold one of the labels; " Regular" asks for the thin one.
+func typeface(face string) (string, uintptr) {
+	if name, ok := strings.CutSuffix(face, " Regular"); ok {
+		return name, 400
+	}
+	if face == "Segoe UI" {
+		return face, 600
+	}
+	return face, 400 // faces such as Segoe UI Semibold have theirs in the name
+}
+
 // TextMask draws one line of text and returns how much of every pixel it covers.
 func TextMask(text, face string, height int) (w, h int, cover []byte) {
 	u, err := syscall.UTF16FromString(text)
@@ -97,10 +110,7 @@ func TextMask(text, face string, height int) (w, h int, cover []byte) {
 	n := uintptr(len(u) - 1)
 	dc, _, _ := pCreateCompatibleDC.Call(0)
 	defer pDeleteDC.Call(dc)
-	weight := uintptr(400) // faces such as Segoe UI Semibold have theirs in the name
-	if face == "Segoe UI" {
-		weight = 600
-	}
+	face, weight := typeface(face)
 	font, _, _ := pCreateFont.Call(uintptr(-int32(height)), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 4, 0, uintptr(unsafe.Pointer(utf16(face)))) // 4: smooth, grey
 	defer pDeleteObject.Call(font)
 	oldFont, _, _ := pSelectObject.Call(dc, font)
@@ -136,7 +146,8 @@ func TextFit(text, face string, height, width int) int {
 	}
 	dc, _, _ := pCreateCompatibleDC.Call(0)
 	defer pDeleteDC.Call(dc)
-	font, _, _ := pCreateFont.Call(uintptr(-int32(height)), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 4, 0, uintptr(unsafe.Pointer(utf16(face))))
+	face, weight := typeface(face)
+	font, _, _ := pCreateFont.Call(uintptr(-int32(height)), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 4, 0, uintptr(unsafe.Pointer(utf16(face))))
 	defer pDeleteObject.Call(font)
 	old, _, _ := pSelectObject.Call(dc, font)
 	defer pSelectObject.Call(dc, old)

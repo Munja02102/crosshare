@@ -1,0 +1,55 @@
+/* What both windows share: a calm ground, light or dark as Windows is, the bar at
+   the top, and the few controls. The two people's colours appear only in the
+   monitors, the posters, and where something belongs to one of them. */
+@view-transition { navigation: auto; }
+:root {
+  color-scheme: light dark;
+  --me: #2f9bff; --guest: #ff5a1f; --ink-me: #15171c; --ink-guest: #15171c;
+  --ground: #eef0f3; --card: #ffffff; --fill: #f1f2f5; --fill-2: #e5e7ec; --line: #e4e6eb; --ink: #15171c; --soft: #5f6570; --shade: 0 1px 2px #1a1d2410, 0 12px 32px #1a1d2412;
+  --edge: 28px; --bar: 72px; --round: 28px;
+  --spring: cubic-bezier(.3, 1.5, .5, 1); --out: cubic-bezier(.2, .8, .2, 1);
+  --sign: Bahnschrift, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --ground: #131418; --card: #1d1f25; --fill: #292c34; --fill-2: #353943; --line: #2c2f37; --ink: #f3f4f7; --soft: #a2a8b4; --shade: 0 1px 2px #0006, 0 12px 32px #0005; }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; min-width: 900px; min-height: 640px; position: relative; overflow: hidden; background: var(--ground); color: var(--ink); font: 15.5px/1.45 "Segoe UI", sans-serif; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+p, h1, h2, h3 { margin: 0; }
+
+/* ---- the bar ---- */
+#bar { position: absolute; z-index: 3; inset: 0 0 auto; height: var(--bar); display: flex; align-items: center; gap: 20px; padding: 0 var(--edge); view-transition-name: bar; }
+#mark { display: flex; align-items: center; gap: 11px; font: 700 23px var(--sign); font-stretch: 75%; letter-spacing: -.005em; }
+#mark svg { width: 34px; height: 26px; }
+nav { display: flex; gap: 2px; margin: 0 auto; }
+nav button { height: 38px; padding: 0 14px 1px; border: 0; border-radius: 12px; background: none; color: var(--soft); font-weight: 600; font-size: 15.5px; white-space: nowrap; transition: background .2s, color .2s; }
+nav button:hover { color: var(--ink); background: var(--fill-2); }
+nav [aria-selected=true] { background: var(--ink) !important; color: var(--ground) !important; }
+
+/* ---- controls ---- */
+.solid { height: 44px; padding: 0 20px 1px; border: 0; border-radius: 14px; background: var(--ink); color: var(--ground); font-weight: 600; white-space: nowrap; transition: transform .2s var(--spring), background .2s, color .2s; }
+.solid:hover:not(:disabled) { transform: translateY(-1px); }
+.solid:active:not(:disabled) { transform: scale(.97); }
+.solid.quiet { background: var(--fill); color: var(--ink); }
+.solid.quiet:hover:not(:disabled) { background: var(--fill-2); }
+:is(#bar, #dock) .quiet { background: var(--card); }
+.solid:disabled { background: var(--fill); color: var(--soft); cursor: default; }
+:is(button, input[type=range], .switch input):focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+/* a switch is the two monitors, and the mouse says which one it is on */
+.switch { display: flex; flex-direction: row-reverse; align-items: center; justify-content: space-between; gap: 18px; min-height: 46px; cursor: pointer; font-weight: 600; }
+.switch input { appearance: none; position: relative; flex: none; width: 58px; height: 30px; margin: 0; border-radius: 9px; cursor: pointer; background: linear-gradient(90deg, var(--fill-2) 27.5px, transparent 0 30.5px, var(--fill-2) 0); }
+.switch input::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, var(--left, var(--me)) 27.5px, transparent 0 30.5px, var(--right, var(--guest)) 0); opacity: 0; transition: opacity .25s; }
+.swapped .switch input { --left: var(--guest); --right: var(--me); }
+.switch input::after { content: ""; position: absolute; left: 9px; top: 6px; width: 12px; height: 18px; background: var(--soft); clip-path: polygon(0 0, 0 86%, 30% 67%, 52% 100%, 76% 94%, 55% 62%, 100% 62%); transition: transform .34s var(--spring), background .2s; }
+.switch input:checked::before { opacity: 1; }
+.switch input:checked::after { background: #15171c; transform: translateX(30.5px); }
+
+#say { position: fixed; z-index: 9; left: 50%; bottom: 26px; translate: -50% 24px; max-width: 80%; padding: 13px 22px; border-radius: 16px; background: var(--ink); color: var(--ground); font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .2s, translate .3s var(--out); }
+#say.on { opacity: 1; translate: -50% 0; }
+::view-transition-group(*) { animation-duration: .35s; animation-timing-function: cubic-bezier(.5, 0, .1, 1); }
+@media (max-width: 1060px) { :root { --edge: 20px; } #mark span { display: none; } nav button { padding: 0 11px 1px; font-size: 15px; } }
+@media (max-height: 760px) { :root { --bar: 60px; --round: 24px; } }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after, ::view-transition-group(*) { transition: none !important; animation: none !important; } }

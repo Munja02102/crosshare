@@ -10,17 +10,14 @@ Korisnik je 29.12.2026. javio da program radi, ali bez pojedinosti. Ovo još nij
 - da drugi računar povuče novu verziju preko veze
 - pauza
 - preuzimanje verzije sa GitHub-a (Releases, od 2.1) na oba računara
+- sve iz verzije 3.0: prečice Ctrl+Alt+S, W i C, spisak kopiranog, povratak posle pada
+- da li je greška u kucanju zaista nestala. Verovatan uzrok je popravljen (`awaitClick`)
 - prevlačenje prozora: ukupno kašnjenje, drugi računar bez Intelove karte, monitori različite veličine teksta
-
-## Odložio korisnik
-
-- **Pošalji na drugi ekran.** Prečica koja stranicu, dokument ili folder otvori na drugom računaru. Korisnik je rekao „to ćemo kasnije“. Isto je što i „Predaja“ niže.
 
 ## Ideje koje su predložene, a nisu izabrane
 
-- **Prečica za prozor.** Pošalje prozor u kom radiš na drugi računar i vrati ga, bez prevlačenja.
 - **Prevučeni prozori i u panelu.** Spisak sa dugmetom Vrati za sada postoji samo u Podešavanjima.
-- **Istorija kopiranog** sa oba računara, samo u memoriji. Preskače ono što menadžeri lozinki označe kao privatno.
+- **Fajlovi u istoriji kopiranog.** Za sada su na spisku samo tekst i slike.
 
 ## Prebacivanje programa na drugi računar
 
@@ -28,14 +25,7 @@ Pokrenut program ne može da se preseli: njegova memorija, otvoreni fajlovi i ve
 
 ### Predaja, bez slike
 
-Prozor se gurne preko ivice, a drugi računar otvori isto: stranicu u pregledaču, dokument ili folder. Fajl se pre toga prenese postojećim putem.
-
-- Trošak je zanemarljiv, a program posle radi punom brzinom drugog računara.
-- Ne prenosi nesačuvane izmene, prijave na sajtove, igre ni programe koje drugi računar nema.
-- Može u Go-u.
-
-Predaja je i dalje bolja za stranice i dokumente, jer posle nema ni kašnjenja ni troška. Mogu da postoje zajedno: prevlačenje preslikava, a prečica predaje.
-
+Napravljeno u verziji 3.0 kao Ctrl+Alt+S (`send.go`). Prenosi stranicu, fajl ili folder, ali ne i dokument iz programa kao što je Word: za to bi morao da zna koji je fajl u njemu otvoren.
 ### Šta može da se doda preslikanom prozoru
 
 - **Da se ne vidi na svom računaru.** Prozor mora da bude na nekom ekranu, pa treba još jedan, nevidljiv: HDMI utikač koji glumi monitor ili drajver za virtuelni monitor. Drajver kvari „jedan .exe, bez instalacije“. Arbiter bi morao da razlikuje pravi ekran od `VirtualScreen()`.

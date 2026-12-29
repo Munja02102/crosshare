@@ -44,7 +44,7 @@ func testSettings(t *testing.T) (s *settings, open func() settingsWindow, applie
 	c := defaultConfig()
 	c.Key = "settings-test-key-123"
 	applied, restarts = make(chan config, 5), make(chan bool, 5)
-	s = &settings{auto: &fakeAutostart{}, pause: func(bool) {}, takeBack: func(uint32) {}, update: &fakeUpdates{}, path: filepath.Join(t.TempDir(), "config.json"), cfg: c,
+	s = &settings{auto: &fakeAutostart{}, pause: func(bool) {}, takeBack: func(uint32) {}, past: &history{on: true}, reuse: func(uint32) bool { return true }, update: &fakeUpdates{}, path: filepath.Join(t.TempDir(), "config.json"), cfg: c,
 		live: func() live { return live{Connected: true} }, apply: func(c config) { applied <- c }, restart: func() { restarts <- true }}
 	if err := c.write(s.path); err != nil {
 		t.Fatal(err)
@@ -91,6 +91,31 @@ func TestSettingsAreSavedAndApplied(t *testing.T) {
 	}
 	if again, _ := readConfig(s.path); again.Peer != "192.168.1.7" || again.CursorSize != 90 || len(applied) != 0 {
 		t.Fatalf("the file holds %+v", again)
+	}
+}
+
+func TestCopiedListInTheWindow(t *testing.T) {
+	s, open, _, _ := testSettings(t)
+	w := open()
+	s.past.add(text("prvo"), true)
+	s.past.add(text("Tajna#2026"), true)
+	s.past.add(text(strings.Repeat("dugo ", 1000)), false)
+	code, a := w.do("GET", "/copied", "", nil)
+	if code != 200 || strings.Contains(a, "Tajna") || !strings.Contains(a, `"text":"prvo"`) || len(a) > 2000 {
+		t.Fatal(code, a)
+	}
+	id := s.past.all()[1].id
+	if code, _ := w.do("POST", "/copied", fmt.Sprintf(`{"forget":%d}`, id), nil); code != 200 || len(s.past.all()) != 1 {
+		t.Error("not forgotten", code)
+	}
+	if code, _ := w.do("POST", "/copied", `{"clear":true}`, nil); code != 200 || len(s.past.all()) != 0 {
+		t.Error("not cleared", code)
+	}
+	if code, _ := w.do("POST", "/copied", `{}`, nil); code != 400 {
+		t.Error("an order about nothing", code)
+	}
+	if code, _ := w.do("GET", "/copied", "", func(r *http.Request) { r.Header.Del("X-Token") }); code != 403 {
+		t.Error("strangers may read it", code)
 	}
 }
 
@@ -272,6 +297,9 @@ func TestSettingsPreview(t *testing.T) {
 	page := "/"
 	if how == "versions" {
 		page = "/verzije"
+	}
+	for i, x := range []string{"https://www.rts.rs/vesti", "Milica, stižem u pet. Ponesi ključeve od podruma i onu crvenu fasciklu.", "Bulevar kralja Aleksandra 73, 11000 Beograd", "060/123-4567", "SELECT ime, grad FROM kupci WHERE grad = 'Niš'"} {
+		s.past.add(text(x), i%2 == 0)
 	}
 	start := time.Now()
 	var paused, loading atomic.Bool

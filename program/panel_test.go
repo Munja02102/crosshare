@@ -66,17 +66,17 @@ func TestPanelPicture(t *testing.T) {
 
 func TestPanelTiles(t *testing.T) {
 	for i, r := range panelTiles {
-		if got := tileAt(r.x+r.w/2, r.y+r.h/2); got != i {
+		if got := tileAt(sheetMargin+r.x+r.w/2, sheetMargin+r.y+r.h/2); got != i {
 			t.Errorf("the middle of tile %d belongs to %d", i, got)
 		}
 	}
-	if tileAt(5, 5) != -1 || tileAt(180, 320) != -1 {
+	if tileAt(5, 5) != -1 || tileAt(sheetMargin+174, sheetMargin+280) != -1 {
 		t.Error("the gaps should do nothing")
 	}
 	var did []string
 	did2 := func(s string) func() { return func() { did = append(did, s) } }
 	paused := make(chan bool, 1)
-	p := &panel{state: panelExample, focus: -1, do: panelActions{versions: did2("versions"), settings: did2("settings"), console: did2("console"), stop: did2("stop"), pause: func(on bool) { paused <- on }}}
+	p := &panel{state: panelExample, focus: -1, do: panelActions{versions: did2("versions"), settings: did2("settings"), copied: did2("copied"), console: did2("console"), stop: did2("stop"), pause: func(on bool) { paused <- on }}}
 	p.key(0x28)
 	p.key(0x0D) // the first one
 	p.key(0x26)

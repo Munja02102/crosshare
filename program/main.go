@@ -106,12 +106,21 @@ func main() {
 	color, _ := parseColor(cfg.CursorColor)
 	var again, updated atomic.Bool
 	set.live, set.pause, set.update, set.takeBack = n.live, n.setPaused, n.up, n.wins.callBack
+	set.past, set.reuse = &n.past, func(id uint32) bool { return n.reuse(id, nil) }
 	show := func(page string) {
 		if err := set.open(page); err != nil {
 			log.Printf("prozor nije mogao da se otvori: %v", err)
 		}
 	}
 	mine := n.up.versions().Mine
+	notes := startToast()
+	copies := startCopiedList(n.arb, &n.past, func(u user, id uint32) { n.reuse(id, func() { n.pasteFor(u) }) }, func() (string, [3]byte, [3]byte) {
+		c := set.now()
+		my, _ := parseColor(c.MyColor)
+		their, _ := parseColor(c.CursorColor)
+		return n.live().Guest, my, their
+	})
+	n.say, n.list = notes.show, copies.toggle
 	pane := startPanel(func() panelState {
 		c := set.now()
 		my, _ := parseColor(c.MyColor)
@@ -120,6 +129,7 @@ func main() {
 	}, panelActions{
 		versions: func() { go show("/verzije") },
 		settings: func() { go show("/") },
+		copied:   func() { n.list(local) },
 		console:  func() { go con.open() },
 		stop:     quit,
 		pause:    n.setPaused,

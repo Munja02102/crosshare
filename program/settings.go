@@ -29,6 +29,18 @@ var settingsPage []byte
 //go:embed versions.html
 var versionsPage []byte
 
+// theme.css is what the two pages share. It is put into both, so that a page is
+// one file and loads nothing.
+//
+//go:embed theme.css
+var themeCSS []byte
+
+func init() {
+	for _, p := range []*[]byte{&settingsPage, &versionsPage} {
+		*p = bytes.Replace(*p, []byte("/*THEME*/"), themeCSS, 1)
+	}
+}
+
 type settings struct {
 	path    string
 	live    func() live
@@ -43,7 +55,9 @@ type settings struct {
 		search() (version string, err error)
 	}
 	takeBack func(window uint32) // ends the showing of a window on the other computer
-	auto     interface {         // starting with Windows
+	past     *history
+	reuse    func(id uint32) bool // puts something from the history on the clipboard
+	auto     interface {          // starting with Windows
 		enabled() bool
 		set(on bool) error
 	}
@@ -71,6 +85,7 @@ type live struct {
 	Odd       bool             `json:"odd"`       // the other program is too different to work with
 	Update    updateState      `json:"update"`
 	Peer      string           `json:"peer"`
+	Copied    uint32           `json:"copied"` // changes with the list of what has been copied
 }
 
 const settingsIdle = time.Minute // the page is gone when nothing has listened for this long
@@ -192,6 +207,8 @@ func (p *settingsServer) handler() http.Handler {
 	private.HandleFunc("POST /search", p.searching)
 	private.HandleFunc("POST /window", p.windowBack)
 	private.HandleFunc("POST /pace", p.paced)
+	private.HandleFunc("GET /copied", p.copied)
+	private.HandleFunc("POST /copied", p.copiedOrder)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Cache-Control", "no-store")
@@ -259,6 +276,34 @@ func (p *settingsServer) searching(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	reply(w, http.StatusOK, map[string]any{"version": v})
+}
+
+// copied lists what has been copied. The page gets only the beginning of a text.
+func (p *settingsServer) copied(w http.ResponseWriter, _ *http.Request) {
+	out := []map[string]any{}
+	for _, c := range p.past.all() {
+		out = append(out, map[string]any{"id": c.id, "text": c.line(), "w": c.w, "h": c.h, "mine": c.mine})
+	}
+	reply(w, http.StatusOK, out)
+}
+
+func (p *settingsServer) copiedOrder(w http.ResponseWriter, r *http.Request) {
+	var want struct {
+		Use, Forget uint32
+		Clear       bool
+	}
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&want)
+	switch {
+	case err == nil && want.Clear:
+		p.past.forget(0)
+	case err == nil && want.Forget != 0:
+		p.past.forget(want.Forget)
+	case err == nil && want.Use != 0 && p.reuse(want.Use):
+	default:
+		reply(w, http.StatusBadRequest, map[string]any{"error": "toga više nema na spisku"})
+		return
+	}
+	reply(w, http.StatusOK, map[string]any{})
 }
 
 // paced lets a page that nobody looks at hear less often what is going on.
