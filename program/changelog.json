@@ -1,5 +1,15 @@
 [
   {
+    "version": "2.2",
+    "paint": "me",
+    "date": "29.12.2026.",
+    "title": "Pravo sa GitHub-a",
+    "items": [
+      {"kind": "novo", "text": "Probna verzija: svaki računar je sam povuče sa GitHub-a, i kad je drugi još nema."},
+      {"kind": "bolje", "text": "Sve ostalo radi isto kao u verziji 2.1."}
+    ]
+  },
+  {
     "version": "2.1",
     "paint": "guest",
     "date": "29.12.2026.",
