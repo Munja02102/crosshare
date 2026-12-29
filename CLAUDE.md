@@ -2,6 +2,8 @@
 
 Program za Windows (Go, samo standardna biblioteka) sa kojim dva korisnika istovremeno rade na dva računara jedan pored drugog. Šta radi i kako se koristi piše u [README.md](README.md). Korisnik piše na srpskom, latinicom; odgovaraj isto tako.
 
+**Novi razgovor?** Prvo pročitaj [docs/plan.md](docs/plan.md), deo „Gde smo stali“: šta je objavljeno, šta čeka korisnika i šta još nije probano. Kad završiš veći posao, osveži taj deo.
+
 ## Dve kopije projekta
 
 Korisnik svakodnevno koristi program, pa se na njemu radi u odvojenoj kopiji:
@@ -17,8 +19,8 @@ Pravila:
 2. U `main` spajaj tek kad korisnik kaže da je nova verzija dobra: `git merge --ff-only dev` iz korena.
 3. Svaka verzija za korisnika dobija novi broj i opis na vrhu `program/changelog.json`, u istom komitu u kom je završena. Piši kratko, šta korisnik dobija, bez tehničkih reči. Vrste su `novo`, `bolje` i `popravljeno`. Nacrtaj i poster `program/art/<broj>.svg` (vidi niže).
 4. Kad u `main` spojiš novu verziju programa, pokreni iz korena `powershell -ExecutionPolicy Bypass -File tools\release.ps1`. Skripta ostavi gotovu verziju u folderu `nova`, a program je sam ponudi u prozoru Verzije. Šta je novije odlučuje vreme komita, a ne broj, pa izgradnja sa nesačuvanim izmenama nije verzija. Za izmene samo u dokumentaciji ovo nije potrebno.
-   Sa `-GitHub` skripta verziju i objavi: pošalje oznaku `v<broj>` i potpisan program u skrivenoj grani `refs/izdanja/v<broj>`, a GitHub od toga napravi izdanje na strani Releases (`.github/izdanja.ps1`). Odatle ga svaki računar sam povuče. Objavi tek kad korisnik kaže da je verzija dobra.
-5. `crosshare.exe` u korenu ne prepisuj. Zameni ga korisnik klikom na **Ažuriraj**, a drugi računar ga povuče sa GitHub-a ili preko veze. Ne gasi program sam, nego zamoli korisnika (desni klik na ikonu, pa **Zaustavi**).
+   Sa `-GitHub` skripta verziju i objavi: pošalje oznaku `v<broj>` i potpisan program u skrivenoj grani `refs/izdanja/v<broj>`, a GitHub od toga napravi izdanje na strani Releases (`.github/izdanja.ps1`). Odatle ga svaki računar sam povuče. Objavi tek kad korisnik kaže da je verzija dobra. Isti broj ne može da se objavi dva puta.
+5. `crosshare.exe` u korenu ne prepisuj. Zameni ga korisnik klikom na **Ažuriraj**, a drugi računar ga povuče sa GitHub-a ili preko veze. Ne gasi program sam, nego zamoli korisnika (desni klik na ikonu, pa **Zaustavi**). Koja verzija kod njega radi vidiš tako što uporediš `Get-FileHash` tog fajla sa programom sa strane Releases.
 6. Ako `dev/` ne postoji, napravi ga iz korena: `git worktree add dev dev`.
 7. `config.json` sadrži tajni ključ. Nikad ga ne komituj, ne kopiraj u odgovore i ne ispisuj `key`.
 8. Sve je u **jednom** repozitorijumu, `Munja02102/crosshare` (remote `origin`), jer je korisnik tako tražio. Programi preuzimaju verzije bez prijave, pa rade samo dok je repozitorijum javan. Zato ništa lično ne sme u komite, ni na slike (imena su Ana i Milica, a ne ime računara ili prava IP adresa). Posle spajanja u `main` pošalji obe grane: `git push origin main dev`. Vidljivost ne menjaj bez izričitog zahteva. Autor komitova je GitHub ime sa skrivenom adresom (`users.noreply.github.com`), već podešeno u `git config` ovog projekta. Pravi mejl korisnika ne sme nigde u projekat.
@@ -33,9 +35,19 @@ Iz korena `dev` znači i folder i granu, pa neke git komande odbiju da rade. Tad
 - Ako slanje javi „user interactivity has been disabled“, prijava je istekla, a komanda ne sme da otvori prozor. Pokreni isto slanje u Terminal panelu aplikacije i zamoli korisnika da se prijavi. Lozinku uvek unosi on.
 - Pre slanja proveri da `config.json`, ključ i pravi mejl nisu u komitima.
 
+### Kako izgleda jedna objava
+
+1. U `dev/`: izmena, testovi, novi unos u `program/changelog.json`, poster, README i ovaj fajl. Komit.
+2. Obični testovi u dve grupe (vidi niže). Ako je menjan unos, prozori ili `internal/win`, i testovi na desktopu, uz dozvolu korisnika.
+3. Provera da u razlici prema `origin/main` nema ključa, mejla ni imena računara.
+4. Iz korena: `git merge --ff-only refs/heads/dev`, pa `tools\release.ps1 -GitHub`. Skripta sama pošalje `main`, `dev` i oznaku.
+5. Za minut ili dva proveri da `https://github.com/Munja02102/crosshare/releases/latest/download/izdanje.json` ima novu verziju i da se njen program preuzima.
+
+GitHub posle slanja nekoliko sekundi, a nekad i minut, pokazuje staro stanje. Pre zaključka da nešto nije uspelo proveri ponovo.
+
 ## Struktura
 
-Sav kod je u folderu `program/` (Go modul), da bi početna strana na GitHub-u bila pregledna. U korenu ostaju samo `README.md`, `CLAUDE.md`, `docs/`, `tools/release.ps1` i `.github/`. Novi fajl sa kodom ide u `program/`.
+Sav kod je u folderu `program/` (Go modul), da bi početna strana na GitHub-u bila pregledna. U korenu ostaju samo `README.md`, `CLAUDE.md`, `docs/`, `tools/` i `.github/`. Novi fajl sa kodom ide u `program/`.
 
 Putanje su iz `program/`, a one koje počinju kosom crtom iz korena:
 
@@ -75,6 +87,7 @@ Putanje su iz `program/`, a one koje počinju kosom crtom iz korena:
 | `/.github/` | `izdanja.ps1` od oznaka i `changelog.json` pravi izdanja za sve verzije koje ih nemaju. Sa `-Proba` samo ispiše šta bi uradio. |
 | `/docs/slike/` | Slike za README.md. |
 | `/tools/release.ps1` | Pravi gotovu verziju od grane `main` u folder `nova`, a sa `-GitHub` je i objavi. |
+| `/tools/slikaj.ps1` | Slika Podešavanja i Verzije u pravom pokretu, bez prozora na ekranu, i meri koliko troše. |
 | `tools/probe/` | Zaseban alat koji meri koliko brzo fokus može da se prebacuje. |
 | `/docs/plan.md` | Šta je korisnik odložio, ideje, šta još nije probano na dva računara i plan za prebacivanje programa. Pročitaj ga kad korisnik pita šta je sledeće. |
 | `link_test.go` | Testovi mreže, fajlova, podešavanja i ivice. Ne diraju miš. |
@@ -129,7 +142,8 @@ Putanje su iz `program/`, a one koje počinju kosom crtom iz korena:
 - `-guard` pokreće stari `.exe.old`. Zato `-guard`, `-took` i `-config` moraju da ostanu isti.
 - U PowerShell-u naši navodnici „ “ unutar običnih dvostrukih prekidaju tekst. Za izmene fajlova koristi jednostruke ili alat Edit.
 - Potpis verzije koristi ključ izveden iz `key`, sa oznakom `"crosshare release v1"`. Ako se oznaka promeni, stari programi odbijaju nove verzije. Isto važi za polja `note` i `sig` i za imena `izdanje.json`, `crosshare.exe` i `v<broj>` na strani Releases.
-- `readFrameInto` ponovo koristi istu memoriju za `msgData`, pa sadržaj te poruke ne sme da se čuva posle obrade.- Panel se crta oko 60 puta u sekundi dok je otvoren. Donji deo se crta samo kad se promeni ono što prikazuje (`stillKey`).
+- `readFrameInto` ponovo koristi istu memoriju za `msgData`, pa sadržaj te poruke ne sme da se čuva posle obrade.
+- Panel se crta oko 60 puta u sekundi dok je otvoren. Donji deo se crta samo kad se promeni ono što prikazuje (`stillKey`).
 - Između stranica prozora prelazi se sa `location.replace`, jer stranica sa istorijom ne može sama da zatvori prozor.
 - Stranica podešavanja ne učitava ništa sa interneta. Zahtevi bez tokena ili sa drugim `Host` moraju da budu odbijeni.
 - Tekst `"crossshare identity v1"` u `link.go` namerno ima staro ime. Ako se promeni, verzije sa istim ključem odbijaju jedna drugu.
@@ -165,21 +179,33 @@ $env:CROSSHARE_DESKTOP_TEST='1'; go test -count=1 -v -run TestShortcutsDesktop .
 $env:CROSSHARE_BENCH='1'; go test -count=1 -v -run TestBench .            # oko 40 s
 ```
 
-Izgled Podešavanja može da se gleda bez pokretanja programa, sa izmišljenim podacima. Ispiše adresu, a završi se oko minut pošto se stranica zatvori:
+Dve grupe običnih testova istovremeno:
+
+```powershell
+go test -c -o "$env:TEMP\cs.exe" .
+$g='BothSides|Window|Drag|Autostart|Explorer|Helper'
+$a=Start-Process "$env:TEMP\cs.exe" '-test.count=1',"-test.run=$g" -NoNewWindow -PassThru; $b=Start-Process "$env:TEMP\cs.exe" '-test.count=1',"-test.skip=$g" -NoNewWindow -PassThru; $a.WaitForExit(); $b.WaitForExit()
+go test -count=1 ./internal/win
+```
+
+Test za ispravljenu grešku vredi samo ako **pada sa starim kodom**. Proveri to pre nego što kažeš da je greška rešena. Testovi za kucanje i za fokus su tek iz drugog i trećeg pokušaja zaista hvatali grešku.
+
+Izgled može da se gleda bez pokretanja programa, sa izmišljenim podacima. Najlakše skriptom, koja slika u pravom pokretu, i u tamnoj temi (`-Tamno`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File ..\tools\slikaj.ps1 -Koraci koraci.json -Rezim calm -Sirina 900 -Visina 640
+```
+
+Koraci su opisani na vrhu skripte, na primer `[{"js":"choose('prelaz')","wait":1800,"file":"prelaz.png"}]`. Sačekaj oko 2,5 s da prođe ulaz, a za ponudu nove verzije oko 7 s. Na slikama za GitHub ime računara zameni sa Ana.
+
+Za gledanje uživo pokreni pregled. Ispiše adresu, a završi se oko minut pošto se stranica zatvori:
 
 ```powershell
 $env:CROSSHARE_UI_PREVIEW='1'; go test -count=1 -timeout 0 -v -run TestSettingsPreview .
 ```
-
 `TestDesktop` ponekad padne na `CSChrome=wheel11`: Chrome jedan korak točkića prebroji kao dva. To nije greška programa. Ako padnu samo slučajevi lokalne osobe (`local 5/15`), verovatno je neko dirao miš: `TestDesktop` na kraju ispiše koliko je puta to primetio, pa ga ponovi. `CROSSHARE_UI_PREVIEW=alone` prikazuje prozor bez veze, `calm` bez fajlova i ažuriranja, a `versions` prozor Verzije. U skrivenom panelu pregledača animacije stoje, pa ga za proveru pokreta prvo prikaži.
 
-Slika stranice bez ijednog prozora pravi se Edge-om, sa adresom koju je ispisao pregled:
-
-```powershell
-& "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe" --headless=new --disable-gpu --hide-scrollbars --user-data-dir="$env:TEMP\cs-slika" --window-size=1184,841 --virtual-time-budget=3000 --force-prefers-reduced-motion --screenshot="$env:TEMP\slika.png" "ADRESA"
-```
-
-`--force-prefers-reduced-motion` preskače ulazne animacije, bez njega slika uhvati stranicu usred pokreta. Prozor koji program otvara iznutra je veliki oko 1184×841.
+Prozor koji program otvara iznutra je veliki oko 1184×841.
 
 Ažuriranje pravog programa se proba sa `-ldflags "-X main.build=1000"` (stariji) i `2000` (noviji).
 
@@ -195,7 +221,7 @@ Kad sam probaš pravi program:
 
 - Prvo proveri da korisnikov `crosshare.exe` ne radi. Ako radi, ne gasi ga, nego pitaj.
 - Napravi privremeni config van projekta, sa drugim portom, izmišljenim ključem i `"discover": false`, da se ne poveže na pravi drugi računar.
-- Ako probni proces ugasiš nasilno, vrati `ForegroundLockTimeout` (`SystemParametersInfo` 0x2001) na vrednost od pre probe. Program to inače radi pri gašenju.
+- Ako probni proces ugasiš nasilno, vrati `ForegroundLockTimeout` (`SystemParametersInfo` 0x2001) na vrednost od pre probe. Program to inače radi pri gašenju. Dok radi korisnikov program, ta vrednost treba da bude 0, a Windows je posle ponovnog pokretanja vrati na 200000.
 - Windows firewall na ovom računaru dozvoljava dolazne veze za program u korenu. Za probni u `dev\program` nemoj na to da računaš. Probna verzija zato mora sama da se poveže na drugi računar.
 
 ## Održavanje dokumentacije

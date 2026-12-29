@@ -32,7 +32,7 @@ CrosShare spaja dva Windows računara koji stoje jedan pored drugog. Gurni miš 
 1. [Preuzmi `crosshare.exe`](https://github.com/Munja02102/crosshare/releases/latest) i stavi ga na oba računara. Na prvom ga pokreni kao administrator da napravi `config.json`, pa ga zatvori.
 2. Kopiraj taj `config.json` na drugi računar. `key` mora biti isti na oba.
 3. Pokreni program kao administrator na oba. Računari se sami nađu u mreži i povežu.
-4. Klikni na ikonu pored sata, pa na **Podešavanja**. Ako polovine prozora nisu raspoređene kao vaši monitori, pritisni **Zameni strane**.
+4. Klikni na ikonu pored sata, pa na **Podešavanja**. Ako dva monitora u prozoru nisu raspoređena kao vaši, pritisni **Zameni strane**.
 
 Ikona je siva dok čeka, a u boji kad se računari povežu.
 
@@ -41,7 +41,7 @@ Oba računara i čekaju vezu i zovu drugi, na istom portu. Dovoljno je da veza p
 <details>
 <summary><b>Ako se računari ne povežu</b></summary>
 
-Neke mreže (na primer školske ili za goste) ne dozvoljavaju računarima da se sami nađu. Tada na bar jednom računaru otvori **Podešavanja**, izaberi karticu **Veza**, upiši IP adresu drugog i pritisni **Poveži ponovo**. Ako ruter posle promeni tu adresu, a računari mogu da se nađu, program sam zapamti novu.
+Neke mreže (na primer školske ili za goste) ne dozvoljavaju računarima da se sami nađu. Tada na bar jednom računaru otvori **Podešavanja**, izaberi temu **Veza**, upiši IP adresu drugog i pritisni **Poveži ponovo**. Ako ruter posle promeni tu adresu, a računari mogu da se nađu, program sam zapamti novu.
 
 Dok program radi na oba računara, proveri sa svakog (upiši IP drugog):
 
@@ -66,7 +66,7 @@ Program se ranije zvao CrossShare (`crossshare.exe`). Postojeći `config.json` v
 
 ## Korišćenje
 
-- Program radi u pozadini, sa ikonom pored sata (možda je pod strelicom `^`). Klik na nju otvara panel: gore su oba monitora uživo, a ispod su **Verzije**, **Podešavanja**, **Pauza**, **Kopirano**, **Konzola** i **Zaustavi**. Desni klik daje isto kao običan meni.
+- Program radi u pozadini, sa ikonom pored sata (možda je pod strelicom `^`). Klik na nju otvara panel: gore su oba monitora uživo, a ispod su **Verzije**, **Podešavanja**, **Pauza**, **Kopirano**, **Konzola** i **Zaustavi**. Desni klik daje običan meni, bez spiska kopiranog.
 - **Pauza** zaustavlja prelazak miševa u oba smera i vraća svakoga na svoj računar. Kopiranje i dalje radi. Traje dok je ne isključiš ili dok se program ne ugasi.
 - U konzoli **Ctrl+C** zaustavlja program. Zatvaranje konzole na X ga ne zaustavlja.
 - Gurni miš preko ivice da pređeš, i nazad da se vratiš. Računa se samo pomeraj kad je miš već na ivici (`edge_push_px`).
@@ -78,7 +78,7 @@ Program se ranije zvao CrossShare (`crossshare.exe`). Postojeći `config.json` v
 - Dok držiš **Ctrl+Alt+A**, oko tvog miša idu krugovi u tvojoj boji, na onom ekranu na kom je miš. Za krugove na drugom računaru i on mora da ima verziju 1.8.
 - Kopirani tekst, slike i fajlovi rade u oba smera sa Ctrl+C / Ctrl+V. Clipboard je zajednički: važi ono što je poslednje kopirano, bilo ko da je kopirao.
 - Fajlove možeš i da prevučeš: uhvati ih u Exploreru, gurni miš preko ivice dok držiš dugme i pusti ih na drugom računaru. Original ostaje na svom mestu. **Esc** ili povratak preko ivice prekida prevlačenje.
-- Prozor uhvati za naslov i gurni preko ivice dok držiš dugme. Program i dalje radi na svom računaru, a drugi pokazuje njegovu živu sliku. U njoj klikćeš, kucaš, otvaraš menije i menjaš joj veličinu kao običnom prozoru. Traka na vrhu je u boji onoga čiji je prozor. Vrati ga dugmetom **Vrati** na njemu, sa spiska u Podešavanjima (kartica **Sada**), ili ga gurni nazad preko ivice.
+- Prozor uhvati za naslov i gurni preko ivice dok držiš dugme. Program i dalje radi na svom računaru, a drugi pokazuje njegovu živu sliku. U njoj klikćeš, kucaš, otvaraš menije i menjaš joj veličinu kao običnom prozoru. Traka na vrhu je u boji onoga čiji je prozor. Vrati ga dugmetom **Vrati** na njemu, sa spiska u Podešavanjima (tema **Sada**), ili ga gurni nazad preko ivice.
 - Kopirani fajlovi preko 100 MB: prvi Ctrl+V pokreće preuzimanje, a posle zvučnog signala Ctrl+V ih pastuje.
 
 ## Nova verzija
@@ -91,8 +91,9 @@ Nova verzija stiže na tri načina, a program uzme najbližu:
 - **sa drugog računara**, preko vaše veze
 - **iz foldera `nova`** pored programa, gde se ostavlja gotova verzija.
 
-Verzija sa GitHub-a je potpisana vašim ključem (`key`). Program odbija svaku koja nije, pa niko drugi ne može da ti podmetne program. Ako promeniš ključ, verzija mora ponovo da se objavi. Program sa GitHub-a samo preuzima i ne šalje ništa o tebi ni o računaru. Gledanje se isključuje u Podešavanjima, na kartici **Program**.
-Ako na kartici **Program** uključiš **Ažuriraj sam kad niko ne koristi računar**, program se ažurira sam, tek kad minut niko ne koristi miš i tastaturu i nijedan fajl se ne prenosi. Dugme **Vrati** te vraća na verziju pre poslednjeg ažuriranja i isključuje automatsko preuzimanje.
+Verzija sa GitHub-a je potpisana vašim ključem (`key`). Program odbija svaku koja nije, pa niko drugi ne može da ti podmetne program. Ako promeniš ključ, verzija mora ponovo da se objavi. Program sa GitHub-a samo preuzima i ne šalje ništa o tebi ni o računaru. Gledanje se isključuje u Podešavanjima, u temi **Program**.
+
+Ako u temi **Program** uključiš **Ažuriraj sam kad niko ne koristi računar**, program se ažurira sam, tek kad minut niko ne koristi miš i tastaturu i nijedan fajl se ne prenosi. Dugme **Vrati** te vraća na verziju pre poslednjeg ažuriranja i isključuje automatsko preuzimanje.
 
 Stara verzija minut čuva novu. Ako nova za to vreme padne, stara se sama vrati, a u Verzijama piše šta se desilo. To važi za ažuriranja sa verzije 3.0 na novije.
 
@@ -112,8 +113,10 @@ Gore su dva monitora u bojama vaših miševa. Dok ste povezani, između njih je 
 - **Prečice:** sve prečice. Pređi mišem preko jedne i monitori je pokažu.
 - **Veza:** adresa, port, ključ i da li se računari sami nalaze.
 - **Program:** pokretanje sa računarom i ažuriranje.
-- **CrosShare se pali sa računarom** pokreće program kao administrator čim se prijaviš u Windows, bez pitanja. Uključi ga na svakom računaru posebno. Važi za `crosshare.exe` iz kog je uključeno, pa ako premestiš folder, uključi ga ponovo.
-- Izmene se čuvaju same i važe odmah. Samo adresa, port i ključ čekaju dugme **Poveži ponovo**. Posle njih, i posle zamene strana, program se sam ponovo pokrene i otvori prozor.
+
+**CrosShare se pali sa računarom** pokreće program kao administrator čim se prijaviš u Windows, bez pitanja. Uključi ga na svakom računaru posebno. Važi za `crosshare.exe` iz kog je uključeno, pa ako premestiš folder, uključi ga ponovo.
+
+Izmene se čuvaju same i važe odmah. Samo adresa, port i ključ čekaju dugme **Poveži ponovo**. Posle njih, i posle zamene strana, program se sam ponovo pokrene i otvori prozor.
 
 Sve se čuva u `config.json` pored `crosshare.exe`. Možeš da ga menjaš i ručno, ali tada sam ponovo pokreni program.
 
@@ -129,7 +132,7 @@ Sve se čuva u `config.json` pored `crosshare.exe`. Možeš da ga menjaš i ruč
 | `name` | Tvoje ime, najviše 24 znaka. Drugi korisnik ga vidi pored tvog miša. Prazno znači ime računara. |
 | `show_names` | Da li se na ovom ekranu vidi ime gosta pored njegovog miša. |
 | `stay_in_games` | Ako je `true`, miš ne prelazi dok je igra ili video preko celog ekrana. |
-| `share_windows` | Da li prozori mogu da se prevuku na drugi računar. Podrazumevano `true`, a mora da bude uključeno na oba. |
+| `share_windows` | Da li prozori mogu da pređu na drugi računar, prevlačenjem ili prečicom. Podrazumevano `true`, a mora da bude uključeno na oba. |
 | `my_ghost_color` | Boja tvog kursora dok drugi korisnik koristi pravi. |
 | `edge_push_px` | Koliko piksela treba gurnuti preko ivice da miš pređe. Podrazumevano 50, a 0 znači odmah. Svaki računar ima svoje podešavanje. |
 | `auto_update` | Ako je `true`, program sam preuzima novu verziju kad niko ne koristi računar. Podrazumevano `false`. |
@@ -144,6 +147,8 @@ Sve se čuva u `config.json` pored `crosshare.exe`. Možeš da ga menjaš i ruč
 
 - Dok jedan korisnik drži dugme miša, klikovi i kucanje drugog čekaju da ga pusti. Klikovi koji čekaju duže od 1,5 s se odbacuju, kucanje ne.
 - Lozinka koju menadžer lozinki nije označio prepoznaje se samo po izgledu. Jednostavna, na primer jedna obična reč, može da ostane na spisku. Tada je obriši dugmetom ×, ili isključi pamćenje.
+- Ctrl+Alt+S šalje stranicu, fajl ili folder. Dokument otvoren u Wordu ili drugom programu ne može tako, nego izaberi njegov fajl u Exploreru, ili pošalji prozor sa Ctrl+Alt+W.
+- Ažuriranje sa GitHub-a radi samo za računare sa istim ključem kojim je verzija potpisana. Ko ima svoj ključ, program preuzima ručno sa strane Releases.
 - Prozori treba da budu jedan pored drugog. Ako se preklapaju ili su preko celog ekrana, smenjivaće se napred-nazad dok oba kucaju.
 - Prevlačenje traži novu verziju na oba računara. Ako je na drugom stara, prevučeni fajlovi mu završe na clipboard-u.
 - Prevučeni fajlovi veći od `prefetch_mb` čitaju se dok se kopiraju. Explorer to podržava, ali neki programi primaju samo manje fajlove. Za njih koristi Ctrl+C i Ctrl+V.
