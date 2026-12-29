@@ -80,7 +80,8 @@ type person struct {
 	lastKey  time.Time
 	passed   event // the last key the hook let through
 	clickPt  win.Point
-	clickAt  time.Time
+	clickAt  time.Time // zero once it is known which window the click brought forward
+	clickFg  win.HWND  // what was in front just before it
 	queue    []event
 	pending  int // queued or being delivered
 }
@@ -358,7 +359,7 @@ func (a *arbiter) physicalButton(btn uint8, down bool, pt win.Point) bool {
 	if a.cursorOwner == local && a.focusOwner == local && p.pending == 0 {
 		if down {
 			p.buttons |= bit
-			p.clickPt, p.clickAt = pt, time.Now()
+			p.clickPt, p.clickAt, p.clickFg = pt, time.Now(), win.Foreground()
 		} else {
 			p.buttons &^= bit
 			a.signal() // the other person may have been waiting for this
@@ -1107,7 +1108,7 @@ func (a *arbiter) deliverButton(u user, e event) {
 	}
 	a.mu.Lock()
 	p.buttons |= bit
-	p.clickPt, p.clickAt = e.pt, time.Now()
+	p.clickPt, p.clickAt, p.clickFg = e.pt, time.Now(), win.Foreground()
 	a.mu.Unlock()
 	a.moveReal(e.pt)
 	win.Send(buttonInput(e.button, true))
@@ -1243,8 +1244,8 @@ func (a *arbiter) takeFocus(u user, restore bool) bool {
 	}
 	a.focusOwner = u // from here on the hook queues the local person's keys
 	a.swaps++
-	clickPt, clickAt, passed := o.clickPt, o.clickAt, o.passed
-	o.passed = event{}
+	clickPt, clickAt, clickFg, passed := o.clickPt, o.clickAt, o.clickFg, o.passed
+	o.passed, o.clickAt = event{}, time.Time{}
 	a.mu.Unlock()
 
 	// A key the hook has just let through may still be on its way, and the window
@@ -1257,15 +1258,17 @@ func (a *arbiter) takeFocus(u user, restore bool) bool {
 	}
 	win.WaitRead(readTimeout)
 	a.release(u.other())
-	// A very recent click may not have brought its window forward yet.
-	if time.Since(clickAt) < 100*time.Millisecond {
+	// A recent click may not have brought its window forward yet.
+	var late win.HWND
+	if left := slowClick - time.Since(clickAt); left > 0 {
 		if root := win.RootAt(clickPt); root != 0 && !win.NoActivate(root) {
-			for end := time.Now().Add(40 * time.Millisecond); win.Foreground() != root && time.Now().Before(end); {
-				time.Sleep(time.Millisecond)
-			}
+			late = awaitClick(clickFg, root, min(left, slowWait), win.Foreground, win.HasRead)
 		}
 	}
 	fg, focus := win.Foreground(), win.FocusedControl()
+	if late != 0 {
+		fg, focus = late, 0
+	}
 	// If their field could not be restored last time and nothing changed since,
 	// the field they really want is still the remembered one.
 	if fg != o.fg || focus != o.missed || focus == 0 {
@@ -1290,6 +1293,34 @@ func (a *arbiter) takeFocus(u user, restore bool) bool {
 	}
 	a.pressModifiers(u)
 	return true
+}
+
+const (
+	slowClick = 2 * time.Second        // a window may take this long to come forward
+	slowWait  = 400 * time.Millisecond // but the other person does not wait longer than this
+)
+
+// awaitClick waits until a click on window root has had its effect. before was
+// in front at the time of the click. A program that is busy, or has only just
+// started, comes forward late. Whoever looked too early would believe that the
+// person works in the old window, and send all their letters there. So if the
+// window has still not read the click, awaitClick returns it, and otherwise 0.
+func awaitClick(before, root win.HWND, limit time.Duration, front func() win.HWND, read func(win.HWND, time.Duration) bool) win.HWND {
+	changed := func() bool { now := front(); return now != before || now == root }
+	if changed() {
+		return 0
+	}
+	if !read(root, limit) {
+		if changed() {
+			return 0
+		}
+		return root
+	}
+	// It has read the click, so it is on its way, or does not want to come.
+	for end := time.Now().Add(15 * time.Millisecond); !changed() && time.Now().Before(end); {
+		time.Sleep(time.Millisecond)
+	}
+	return 0
 }
 
 // restoreField puts the caret back in the field the person was in, because not

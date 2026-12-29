@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"path/filepath"
 	"runtime/debug"
 	"strings"
 	"sync/atomic"
@@ -29,6 +28,8 @@ func main() {
 	version := flag.Bool("version", false, "ispisuje verziju; program tako proverava novu verziju")
 	news := flag.Bool("news", false, "odmah otvara prozor sa verzijama")
 	describe := flag.String("describe", "", "upisuje opis ove verzije u fajl; koristi ga tools/release.ps1")
+	guarded := flag.Int("guard", 0, "čuva novu verziju prvi minut; program ga sam koristi")
+	took := flag.String("took", "", "koju verziju čuva")
 	sign := flag.String("sign", "", "upisuje potpisan opis ove verzije za GitHub; koristi ga tools/release.ps1")
 	flag.Parse()
 	if *sign != "" {
@@ -47,6 +48,10 @@ func main() {
 	}
 	if *version {
 		fmt.Println(buildTime())
+		return
+	}
+	if *guarded != 0 {
+		runGuard(*guarded, *took, *path)
 		return
 	}
 	if *helper {
@@ -72,7 +77,7 @@ func main() {
 	log.SetOutput(con)
 	log.SetFlags(log.Ltime)
 	// Without a window a crash would leave no trace.
-	if f, err := os.Create(filepath.Join(os.TempDir(), "CrosShare-crash.txt")); err == nil {
+	if f, err := os.Create(crashFile()); err == nil {
 		debug.SetCrashOutput(f, debug.CrashOptions{})
 		f.Close()
 	}
@@ -173,7 +178,14 @@ upiši IP adresu drugog računara (ovaj je %s).
 		if updated.Load() {
 			page = "-news"
 		}
-		start := func() error { return exec.Command(exe, "-restarted", page, "-config", *path).Start() }
+		start := func() error {
+			c := exec.Command(exe, "-restarted", page, "-config", *path)
+			if err := c.Start(); err != nil || !updated.Load() {
+				return err
+			}
+			startGuard(exe, *path, c.Process.Pid, n.up.took) // without it the update is as good as before
+			return nil
+		}
 		err := start()
 		if err != nil && updated.Load() {
 			if err = undoUpdate(exe); err == nil {

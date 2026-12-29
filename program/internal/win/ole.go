@@ -601,6 +601,21 @@ func ShellProcess() (syscall.Handle, bool) {
 	return syscall.Handle(p), p != 0
 }
 
+// Crashes waits until a process ends, but not longer than limit, and reports
+// whether it ended with an error.
+func Crashes(pid int, limit time.Duration) bool {
+	h, err := syscall.OpenProcess(syscall.SYNCHRONIZE|0x1000, false, uint32(pid)) // wait for it, ask how it ended
+	if err != nil {
+		return false
+	}
+	defer syscall.CloseHandle(h)
+	if e, err := syscall.WaitForSingleObject(h, uint32(limit.Milliseconds())); err != nil || e != syscall.WAIT_OBJECT_0 {
+		return false
+	}
+	var code uint32
+	return syscall.GetExitCodeProcess(h, &code) == nil && code != 0
+}
+
 // Elevated reports whether this process runs as administrator.
 func Elevated() bool {
 	t, err := syscall.OpenCurrentProcessToken()

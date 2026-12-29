@@ -157,6 +157,7 @@ const (
 	folderNotes  = "verzija.json" // written last, so its presence means that all is there
 	newProgram   = "crosshare.exe"
 	previousNote = ".old.json"
+	crashNote    = ".bad.json" // which version had to be taken away again
 )
 
 type updater struct {
@@ -176,6 +177,8 @@ type updater struct {
 	told   int64 // the newest program the person has been told about
 
 	net    *online    // nil if GitHub is not asked at all
+	took   program    // the one that has just been installed
+	bad    program    // the one that crashed and was taken away again
 	web    program    // the one on GitHub
 	tag    string     // of its note
 	part   float64    // of it that has arrived
@@ -189,6 +192,9 @@ func newUpdater(exe string, send func(...frame) error) *updater {
 	var err error
 	if u.mine, err = thisProgram(exe); err != nil {
 		log.Print(err)
+	}
+	if b, err := os.ReadFile(exe + crashNote); err == nil {
+		json.Unmarshal(b, &u.bad)
 	}
 	u.look()
 	return u
@@ -207,7 +213,7 @@ func (u *updater) ready(offered func(version string), restart func()) {
 func (u *updater) tell() {
 	u.mu.Lock()
 	p, _ := u.best()
-	if p.Build == u.told {
+	if p.Build == u.told || p.Build != 0 && p.Build == u.bad.Build { // they have seen that one crash
 		u.mu.Unlock()
 		return
 	}
@@ -369,6 +375,9 @@ func (u *updater) state() updateState {
 	defer u.mu.Unlock()
 	p, from := u.best()
 	s := updateState{Version: p.name(), From: from, Failed: u.failed}
+	if s.Failed == "" && p.Build != 0 && p.Build == u.bad.Build {
+		s.Failed = "verzija " + p.name() + " se srušila posle pokretanja, pa je vraćena " + u.mine.name()
+	}
 	switch {
 	case p.Build != 0 && time.Since(u.asked) < updateLimit:
 		s.State, s.Part = "loading", math.Round(u.part*100)/100
@@ -559,8 +568,10 @@ func (u *updater) install(image []byte, want program) error {
 	if err := os.Rename(fresh, u.exe); err != nil {
 		return errors.Join(err, os.Rename(old, u.exe))
 	}
+	os.Remove(u.exe + crashNote)
 	u.mu.Lock()
 	note, _ := json.Marshal(u.mine)
+	u.took = program{Build: want.Build, Version: want.Version}
 	u.mu.Unlock()
 	return os.WriteFile(u.exe+previousNote, note, 0o600)
 }

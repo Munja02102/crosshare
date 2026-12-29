@@ -277,6 +277,23 @@ func WaitRead(timeout time.Duration) {
 	}
 }
 
+// HasRead waits until window h has read the input sent to it so far, as WaitRead
+// does for the one in front. It returns false if the window is too busy.
+func HasRead(h HWND, limit time.Duration) bool {
+	end := time.Now().Add(limit)
+	for range 8 {
+		left := time.Until(end).Milliseconds()
+		if left <= 0 {
+			return false
+		}
+		var res uintptr
+		if r, _, _ := pSendMessageTimeout.Call(uintptr(h), 0, 0, 0, 0, uintptr(left), uintptr(unsafe.Pointer(&res))); r == 0 {
+			return !IsWindow(h)
+		}
+	}
+	return true
+}
+
 // Focus sets focus to a control owned by the calling thread.
 func Focus(h HWND) { pSetFocus.Call(uintptr(h)) }
 

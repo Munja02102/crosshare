@@ -41,6 +41,12 @@ func TestMain(m *testing.M) {
 		dragSource(f)
 		return
 	}
+	if s := os.Getenv("CROSSHARE_LIVES"); s != "" { // a program that ends after a while, for guard_test.go
+		var ms, code int
+		fmt.Sscanf(s, "%d %d", &ms, &code)
+		time.Sleep(time.Duration(ms) * time.Millisecond)
+		os.Exit(code)
+	}
 	if n := os.Getenv("CROSSHARE_HOLD"); n != "" {
 		hold(n)
 		return
@@ -65,6 +71,7 @@ func testWindow(name string) {
 		x = 700
 	}
 	clicks := 0
+	slow := time.Duration(0) // how long the window thinks about a click
 	proc := syscall.NewCallback(func(h, m, w, l uintptr) uintptr {
 		switch m {
 		case 0x0111: // WM_COMMAND
@@ -77,6 +84,11 @@ func testWindow(name string) {
 				win.SetControlText(win.Child(win.HWND(h), "Edit"), fmt.Sprintf("stavka %d", n))
 			}
 			return 0
+		case msgSlow:
+			slow = time.Duration(w) * time.Millisecond
+			return 0
+		case win.WM_MOUSEACTIVATE:
+			time.Sleep(slow)
 		case win.WM_DESTROY:
 			os.Exit(0)
 		}
@@ -89,6 +101,8 @@ func testWindow(name string) {
 	win.Show(h, 4)
 	win.Loop()
 }
+
+const msgSlow = win.WM_APP + 7
 
 type testWin struct {
 	hwnd win.HWND
@@ -318,6 +332,25 @@ func TestDesktop(t *testing.T) {
 			t.Errorf("local  %q\nremote %q", a, b)
 		}
 		t.Logf("focus changes: %d", n.arb.swaps-before)
+	})
+	t.Run("a window that is slow to come forward gets its letters", func(t *testing.T) {
+		me.move(winB.point("Edit")) // something else is in front before the click
+		click(me)
+		time.Sleep(200 * time.Millisecond)
+		win.Post(winA.hwnd, msgSlow, 300, 0)
+		me.move(winA.point("Edit"))
+		click(me)
+		time.Sleep(60 * time.Millisecond) // and the other person does not wait
+		r.move(winB.point("Edit"))
+		click(r)
+		time.Sleep(700 * time.Millisecond)
+		win.Post(winA.hwnd, msgSlow, 0, 0)
+		winA.clear()
+		winB.clear()
+		both(func() { typeText(me, "SPOR", 110*time.Millisecond) }, func() { typeText(r, "1234", 130*time.Millisecond) })
+		if a, b := winA.text(), winB.text(); a != "spor" || b != "1234" {
+			t.Errorf("local  %q\nremote %q", a, b)
+		}
 	})
 	t.Run("fast typing at the same time", func(t *testing.T) {
 		focusBoth()
