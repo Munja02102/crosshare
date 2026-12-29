@@ -126,7 +126,7 @@ func TestVersionFromTheFolder(t *testing.T) {
 	u.tell()
 	u.look()
 	u.tell()
-	if s := u.state(); s.State != "offer" || !s.Folder || s.Version != "3.0" || !slices.Equal(offers, []string{newer.mine.name(), "3.0"}) {
+	if s := u.state(); s.State != "offer" || s.From != fromFolder || s.Version != "3.0" || !slices.Equal(offers, []string{newer.mine.name(), "3.0"}) {
 		t.Fatalf("state %+v, offers %q", s, offers)
 	}
 	u.disconnected()
@@ -209,8 +209,9 @@ func (f *fakeUpdates) accept() error {
 	f.accepted()
 	return nil
 }
-func (f *fakeUpdates) goBack() error      { f.back++; return nil }
-func (f *fakeUpdates) versions() versions { return f.shown }
+func (f *fakeUpdates) goBack() error           { f.back++; return nil }
+func (f *fakeUpdates) versions() versions      { return f.shown }
+func (f *fakeUpdates) search() (string, error) { return "", errNoRelease }
 
 func previewVersions() versions {
 	u := &updater{exe: "x"}

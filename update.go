@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,8 +23,9 @@ import (
 	"time"
 )
 
-// Moving to a newer version. A newer program can come from two places:
+// Moving to a newer version. A newer program can come from three places:
 //
+//   - GitHub, where this computer looks by itself (see online.go).
 //   - the other computer. When they connect, each says when its program was
 //     made, and the older one can get the newer program over the connection.
 //   - the folder "nova" next to the program, where a finished version is left
@@ -31,8 +33,9 @@ import (
 //
 // Nothing happens before the person says yes, unless they have allowed updates
 // at idle times. The other computer is trusted because the connection is:
-// whoever has the key can control this computer anyway. The folder is as safe
-// as the program itself, which lies right next to it.
+// whoever has the key can control this computer anyway. For the same reason a
+// version from GitHub counts only if it is signed with that key. The folder is as
+// safe as the program itself, which lies right next to it.
 
 // build is set with -ldflags "-X main.build=…" only to try updates out.
 // Otherwise the time of the git commit counts.
@@ -139,6 +142,15 @@ func thisProgram(exe string) (program, error) {
 	return p, nil
 }
 
+// source is where a newer program lies.
+type source string
+
+const (
+	fromNet    source = "net"
+	fromPeer   source = "peer"
+	fromFolder source = "folder"
+)
+
 const (
 	updateLimit  = 2 * time.Minute
 	folderName   = "nova"
@@ -162,6 +174,14 @@ type updater struct {
 	asked  time.Time // when an update began
 	failed string
 	told   int64 // the newest program the person has been told about
+
+	net    *online    // nil if GitHub is not asked at all
+	web    program    // the one on GitHub
+	tag    string     // of its note
+	part   float64    // of it that has arrived
+	next   time.Time  // when to look there again
+	looks  sync.Mutex // one look at a time
+	warned string     // the last trouble that was written down
 }
 
 func newUpdater(exe string, send func(...frame) error) *updater {
@@ -202,23 +222,93 @@ func (u *updater) tell() {
 	offered(p.name())
 }
 
-// best returns the newest program that could replace this one, and whether it
-// lies in the folder. The caller holds mu.
-func (u *updater) best() (p program, folder bool) {
+// best returns the newest program that could replace this one, and where it is.
+// Of equal ones it takes the nearest. The caller holds mu.
+func (u *updater) best() (p program, from source) {
 	if u.mine.Build == 0 { // somebody is working on the program itself
-		return program{}, false
+		return program{}, ""
 	}
-	p = program{Build: u.mine.Build}
-	if u.theirs.Build > p.Build && u.theirs.Arch == u.mine.Arch {
-		p = u.theirs
+	for _, c := range []struct {
+		program
+		from source
+	}{{u.web, fromNet}, {u.theirs, fromPeer}, {u.here, fromFolder}} {
+		if c.Build > u.mine.Build && c.Build >= p.Build && c.Arch == u.mine.Arch {
+			p, from = c.program, c.from
+		}
 	}
-	if u.here.Build >= p.Build && u.here.Build > u.mine.Build && u.here.Arch == u.mine.Arch {
-		return u.here, true
+	return p, from
+}
+
+// setOnline allows looking on GitHub, or forgets what was found there.
+func (u *updater) setOnline(on bool) {
+	u.mu.Lock()
+	if on == u.next.IsZero() {
+		u.next = time.Time{}
+		if on {
+			u.next = time.Now().Add(onlineFirst)
+		}
 	}
-	if p.Build == u.mine.Build {
-		return program{}, false
+	if !on {
+		u.web, u.tag = program{}, ""
 	}
-	return p, false
+	u.mu.Unlock()
+	u.tell()
+}
+
+// lookOnline looks on GitHub if it is time to.
+func (u *updater) lookOnline() {
+	u.mu.Lock()
+	due := u.net != nil && u.mine.Build != 0 && !u.next.IsZero() && time.Now().After(u.next) && time.Since(u.asked) > updateLimit
+	u.mu.Unlock()
+	if due {
+		u.search()
+	}
+}
+
+// search looks on GitHub now and returns the version found there, or nothing if
+// this one is as new.
+func (u *updater) search() (version string, err error) {
+	u.looks.Lock()
+	defer u.looks.Unlock()
+	u.mu.Lock()
+	net, unfinished, tag := u.net, u.mine.Build == 0, u.tag
+	u.mu.Unlock()
+	if unfinished {
+		return "", errors.New("ovo je probna verzija, ona se ne ažurira")
+	}
+	if net == nil {
+		return "", errNoRelease
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	p, tag, err := net.look(ctx, tag)
+	u.mu.Lock()
+	wait := onlineEvery
+	if err != nil {
+		wait = onlineRetry
+	}
+	if !u.next.IsZero() {
+		u.next = time.Now().Add(wait)
+	}
+	if err != nil {
+		// Being offline is ordinary, so it is not worth a line every time.
+		if m := err.Error(); m != u.warned {
+			u.warned = m
+			log.Printf("nova verzija se ne vidi: %s", m)
+		}
+		u.mu.Unlock()
+		return "", err
+	}
+	u.warned = ""
+	if p.Build != 0 {
+		u.web, u.tag, u.failed = p, tag, ""
+	}
+	if u.web.Build > u.mine.Build && u.web.Arch == u.mine.Arch {
+		version = u.web.name()
+	}
+	u.mu.Unlock()
+	u.tell()
+	return version, nil
 }
 
 // look reads what lies in the folder. The program there is not started until
@@ -257,7 +347,7 @@ func (u *updater) connected() {
 
 func (u *updater) disconnected() {
 	u.mu.Lock()
-	if _, folder := u.best(); !folder {
+	if _, from := u.best(); from == fromPeer {
 		u.asked = time.Time{}
 	}
 	u.theirs = program{}
@@ -267,20 +357,21 @@ func (u *updater) disconnected() {
 
 // updateState is what the windows show all the time.
 type updateState struct {
-	State   string `json:"state"` // "", offer, loading, older
-	Version string `json:"version"`
-	Folder  bool   `json:"folder"` // it is on this computer already
-	Failed  string `json:"failed"`
+	State   string  `json:"state"` // "", offer, loading, older
+	Version string  `json:"version"`
+	From    source  `json:"from"`
+	Part    float64 `json:"part"` // of it that has arrived, 0 if nobody knows
+	Failed  string  `json:"failed"`
 }
 
 func (u *updater) state() updateState {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	p, folder := u.best()
-	s := updateState{Version: p.name(), Folder: folder, Failed: u.failed}
+	p, from := u.best()
+	s := updateState{Version: p.name(), From: from, Failed: u.failed}
 	switch {
 	case p.Build != 0 && time.Since(u.asked) < updateLimit:
-		s.State = "loading"
+		s.State, s.Part = "loading", math.Round(u.part*100)/100
 	case p.Build != 0:
 		s.State = "offer"
 	case u.theirs.Build != 0 && u.theirs.Build < u.mine.Build:
@@ -337,7 +428,7 @@ func (u *updater) versions() versions {
 // accept begins the move to the newest program.
 func (u *updater) accept() error {
 	u.mu.Lock()
-	p, folder := u.best()
+	p, from := u.best()
 	if p.Build == 0 {
 		u.mu.Unlock()
 		return errors.New("nema novije verzije")
@@ -346,10 +437,26 @@ func (u *updater) accept() error {
 		u.mu.Unlock()
 		return nil
 	}
-	u.asked, u.failed = time.Now(), ""
+	u.asked, u.failed, u.part = time.Now(), "", 0
+	net := u.net
 	u.mu.Unlock()
 	log.Printf("preuzimam verziju %s", p.name())
-	if folder {
+	switch from {
+	case fromNet:
+		go func() {
+			image, err := net.fetch(p, func(part float64) {
+				u.mu.Lock()
+				u.part, u.asked = part, time.Now()
+				u.mu.Unlock()
+			})
+			if err != nil {
+				u.fail(err)
+				return
+			}
+			u.take(image, p)
+		}()
+		return nil
+	case fromFolder:
 		go func() {
 			image, err := os.ReadFile(filepath.Join(filepath.Dir(u.exe), folderName, newProgram))
 			if err != nil {
@@ -389,8 +496,8 @@ func (u *updater) frame(f frame) {
 		go u.give()
 	case msgProgram:
 		u.mu.Lock()
-		want, folder := u.best()
-		wanted := want.Build != 0 && !folder && !u.asked.IsZero()
+		want, from := u.best()
+		wanted := from == fromPeer && !u.asked.IsZero()
 		u.mu.Unlock()
 		if wanted {
 			go u.take(f.body, want)
@@ -524,6 +631,8 @@ func tryProgram(path string, want program) error {
 	return nil
 }
 
+var errUnfinished = errors.New("program je napravljen od nesačuvanih izmena, prvo komituj")
+
 // describeTo writes the note that goes with this program into the folder.
 func describeTo(path string) error {
 	exe, err := os.Executable()
@@ -535,7 +644,7 @@ func describeTo(path string) error {
 		return err
 	}
 	if p.Build == 0 {
-		return errors.New("program je napravljen od nesačuvanih izmena, prvo komituj")
+		return errUnfinished
 	}
 	b, err := json.MarshalIndent(p, "", "  ")
 	if err != nil {

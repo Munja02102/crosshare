@@ -41,13 +41,14 @@ type config struct {
 
 	ShareWindows bool `json:"share_windows"` // windows can be dragged to the other computer
 
-	AutoUpdate bool `json:"auto_update"` // take over newer versions when nobody uses the computer
+	AutoUpdate    bool `json:"auto_update"`    // take over newer versions when nobody uses the computer
+	OnlineUpdates bool `json:"online_updates"` // look for them on GitHub too
 
 	bind string // address to listen on; empty means all
 }
 
 func defaultConfig() config {
-	return config{Port: 23000, PeerSide: "right", CursorColor: "#ff5a1f", MyColor: "#2f9bff", PrefetchMB: 100, EdgePush: 50, CursorSize: arrowSize, ShowNames: true, Discover: true, ShareWindows: true}
+	return config{Port: 23000, PeerSide: "right", CursorColor: "#ff5a1f", MyColor: "#2f9bff", PrefetchMB: 100, EdgePush: 50, CursorSize: arrowSize, ShowNames: true, Discover: true, ShareWindows: true, OnlineUpdates: true}
 }
 
 // loadConfig reads the config, or makes one with a new key if there is none.
@@ -264,6 +265,12 @@ func startNode(cfg config, acceptTest bool, learned func(address string)) (*node
 	n.autoUpdate.Store(cfg.AutoUpdate)
 	exe, _ := os.Executable()
 	n.up = newUpdater(exe, n.link.program)
+	if !acceptTest { // the tests stay off the internet
+		if n.up.net, err = newOnline(onlineHome, cfg.Key); err != nil {
+			return nil, err
+		}
+	}
+	n.up.setOnline(cfg.OnlineUpdates)
 	n.over.change(func(k *look) { k.names = cfg.ShowNames })
 	a.stayInGames = cfg.StayInGames
 	n.files = newTransfers(n.temp, n.link.bulk)
@@ -377,6 +384,7 @@ func (n *node) watchUpdates(ctx context.Context) {
 		}
 		n.up.look()
 		n.up.tell()
+		n.up.lookOnline()
 		if s := n.up.state(); n.autoUpdate.Load() && s.State == "offer" && s.Failed == "" && n.idle() {
 			n.up.accept()
 		}
@@ -432,6 +440,7 @@ func (n *node) apply(c config) {
 	n.prefetch.Store(c.PrefetchMB)
 	n.discover.Store(c.Discover)
 	n.autoUpdate.Store(c.AutoUpdate)
+	n.up.setOnline(c.OnlineUpdates)
 	rc, _ := parseColor(c.CursorColor)
 	lc, _ := parseColor(c.MyColor)
 	n.over.change(func(k *look) { k.remote, k.local = rc, lc })
@@ -487,6 +496,7 @@ func (n *node) live() (v live) {
 	v.Guest = n.guest.Name
 	n.lookMu.Unlock()
 	v.Files = n.files.active()
+	v.Windows = n.wins.list()
 	v.Paused, v.Odd, v.Update = n.paused.Load(), n.odd.Load(), n.up.state()
 	place := func(p win.Point, r win.Rect) [2]float64 {
 		part := func(at, from, to int32) float64 {

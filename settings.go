@@ -40,8 +40,10 @@ type settings struct {
 		accept() error
 		goBack() error
 		versions() versions
+		search() (version string, err error)
 	}
-	auto interface { // starting with Windows
+	takeBack func(window uint32) // ends the showing of a window on the other computer
+	auto     interface {         // starting with Windows
 		enabled() bool
 		set(on bool) error
 	}
@@ -63,6 +65,7 @@ type live struct {
 	Them      [2]float64       `json:"them"`
 	See       [2]bool          `json:"see"` // I hold "look here", the guest does
 	Files     []map[string]any `json:"files"`
+	Windows   []shownWindow    `json:"windows"` // that have crossed
 	Paused    bool             `json:"paused"`
 	FarPaused bool             `json:"farPaused"` // the guest wants nobody to cross
 	Odd       bool             `json:"odd"`       // the other program is too different to work with
@@ -185,6 +188,8 @@ func (p *settingsServer) handler() http.Handler {
 	private.HandleFunc("POST /update", p.updating)
 	private.HandleFunc("POST /previous", p.goingBack)
 	private.HandleFunc("GET /versions", p.listed)
+	private.HandleFunc("POST /search", p.searching)
+	private.HandleFunc("POST /window", p.windowBack)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Cache-Control", "no-store")
@@ -242,6 +247,25 @@ func (p *settingsServer) updating(w http.ResponseWriter, _ *http.Request) {
 		reply(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}
+	reply(w, http.StatusOK, map[string]any{})
+}
+
+func (p *settingsServer) searching(w http.ResponseWriter, _ *http.Request) {
+	v, err := p.update.search()
+	if err != nil {
+		reply(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	reply(w, http.StatusOK, map[string]any{"version": v})
+}
+
+func (p *settingsServer) windowBack(w http.ResponseWriter, r *http.Request) {
+	var want struct{ ID uint32 }
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&want); err != nil || want.ID == 0 {
+		reply(w, http.StatusBadRequest, map[string]any{"error": "nije jasno koji prozor"})
+		return
+	}
+	p.takeBack(want.ID)
 	reply(w, http.StatusOK, map[string]any{})
 }
 

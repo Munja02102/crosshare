@@ -29,7 +29,15 @@ func main() {
 	version := flag.Bool("version", false, "ispisuje verziju; program tako proverava novu verziju")
 	news := flag.Bool("news", false, "odmah otvara prozor sa verzijama")
 	describe := flag.String("describe", "", "upisuje opis ove verzije u fajl; koristi ga tools/release.ps1")
+	sign := flag.String("sign", "", "upisuje potpisan opis ove verzije za GitHub; koristi ga tools/release.ps1")
 	flag.Parse()
+	if *sign != "" {
+		if err := signTo(*sign, *path); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if *describe != "" {
 		if err := describeTo(*describe); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -92,7 +100,7 @@ func main() {
 	}
 	color, _ := parseColor(cfg.CursorColor)
 	var again, updated atomic.Bool
-	set.live, set.pause, set.update = n.live, n.setPaused, n.up
+	set.live, set.pause, set.update, set.takeBack = n.live, n.setPaused, n.up, n.wins.callBack
 	show := func(page string) {
 		if err := set.open(page); err != nil {
 			log.Printf("prozor nije mogao da se otvori: %v", err)

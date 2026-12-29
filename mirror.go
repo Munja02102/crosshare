@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"os/exec"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -72,6 +74,7 @@ type outWindow struct {
 	top     bool     // it always stays in front
 	origin  win.Point
 	buttons uint8
+	title   string
 	watched bool
 	woken   time.Time
 }
@@ -81,6 +84,16 @@ type inWindow struct {
 	id   uint32
 	hwnd win.HWND // of the picture
 	w, h int32
+
+	title string
+}
+
+// shownWindow is a window that is being shown on the other computer than its own,
+// for the settings window.
+type shownWindow struct {
+	ID    uint32 `json:"id"`
+	Title string `json:"title"`
+	Mine  bool   `json:"mine"` // it belongs to this computer
 }
 
 type mirrors struct {
@@ -155,6 +168,30 @@ func (m *mirrors) disconnected() {
 
 func (m *mirrors) busy() bool { m.mu.Lock(); defer m.mu.Unlock(); return len(m.out)+len(m.in) > 0 }
 
+// list tells which windows have crossed, always in the same order.
+func (m *mirrors) list() (out []shownWindow) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, o := range m.out {
+		out = append(out, shownWindow{o.id, o.title, true})
+	}
+	for _, w := range m.in {
+		out = append(out, shownWindow{w.id, w.title, false})
+	}
+	slices.SortFunc(out, func(a, b shownWindow) int { return cmp.Compare(a.ID, b.ID) })
+	return out
+}
+
+// callBack returns a window to its own computer, wherever it is shown.
+func (m *mirrors) callBack(id uint32) {
+	if w := m.takeBack(id); w != nil {
+		m.tell(winOrder{Do: "closed", ID: id})
+		w.goHome()
+		return
+	}
+	m.giveBack(id)
+}
+
 // rest ends the helper and the third connection if no window needs them.
 func (m *mirrors) rest() {
 	m.mu.Lock()
@@ -222,10 +259,10 @@ func (m *mirrors) push(pt win.Point) bool {
 		return true
 	}
 	r := win.FrameBounds(h)
-	o := &outWindow{id: rand.Uint32()>>1 + 1, hwnd: h, home: r, top: win.OnTop(h)}
+	o := &outWindow{id: rand.Uint32()>>1 + 1, hwnd: h, home: r, top: win.OnTop(h), title: win.Title(h)}
 	screen := win.VirtualScreen()
 	inward := win.Point{X: min(max(pt.X, screen.Left+150), screen.Right-150), Y: min(max(pt.Y, screen.Top+150), screen.Bottom-150)}
-	order := winOrder{Do: "open", ID: o.id, W: r.Right - r.Left, H: r.Bottom - r.Top, X: pt.X - r.Left, Y: pt.Y - r.Top, Title: win.Title(h)}
+	order := winOrder{Do: "open", ID: o.id, W: r.Right - r.Left, H: r.Bottom - r.Top, X: pt.X - r.Left, Y: pt.Y - r.Top, Title: o.title}
 	if !m.arb.carryOver(
 		func() { win.Send(win.MoveTo(inward, win.Tag)) }, // or Windows would fit the window to the edge
 		func() {
@@ -336,7 +373,7 @@ func (m *mirrors) opened(o winOrder) {
 		m.mu.Unlock()
 		return
 	}
-	w := &inWindow{id: o.ID, w: o.W, h: o.H}
+	w := &inWindow{id: o.ID, w: o.W, h: o.H, title: cut(o.Title)}
 	m.in[o.ID] = w
 	m.mu.Unlock()
 	m.wake()
@@ -445,6 +482,11 @@ func (m *mirrors) received(b []byte) {
 	case theirs != nil && o.Do == "closed":
 		m.forget(o.ID)
 	case theirs != nil && (o.Do == "title" || o.Do == "grab" || o.Do == "min" || o.Do == "max"):
+		if o.Do == "title" {
+			m.mu.Lock()
+			theirs.title = cut(o.Title)
+			m.mu.Unlock()
+		}
 		m.order(winOrder{Do: o.Do, ID: o.ID, Title: cut(o.Title)})
 	case ours != nil && o.Do == "close":
 		if w := m.takeBack(o.ID); w != nil {
@@ -667,6 +709,11 @@ func (m *mirrors) reported(o winOrder) {
 	case "size", "release", "again":
 		m.tell(o)
 	case "title":
+		m.mu.Lock()
+		if w := m.out[o.ID]; w != nil {
+			w.title = o.Title
+		}
+		m.mu.Unlock()
 		m.tell(o)
 	case "gone", "failed":
 		if w := m.takeBack(o.ID); w != nil {
