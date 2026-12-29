@@ -17,7 +17,8 @@ Pravila:
 2. U `main` spajaj tek kad korisnik kaže da je nova verzija dobra: `git merge --ff-only dev` iz korena.
 3. Svaka verzija za korisnika dobija novi broj i opis na vrhu `changelog.json`, u istom komitu u kom je završena. Piši kratko, šta korisnik dobija, bez tehničkih reči. Vrste su `novo`, `bolje` i `popravljeno`. Nacrtaj i poster `art/<broj>.svg` (vidi niže).
 4. Kad u `main` spojiš novu verziju programa, pokreni iz korena `powershell -ExecutionPolicy Bypass -File tools\release.ps1`. Skripta ostavi gotovu verziju u folderu `nova`, a program je sam ponudi u prozoru Verzije. Šta je novije odlučuje vreme komita, a ne broj, pa izgradnja sa nesačuvanim izmenama nije verzija. Za izmene samo u dokumentaciji ovo nije potrebno.
-5. `crosshare.exe` u korenu ne prepisuj. Zameni ga korisnik klikom na **Ažuriraj**, a drugi računar ga posle povuče preko veze. Ne gasi program sam, nego zamoli korisnika (desni klik na ikonu, pa **Zaustavi**).
+   Sa `-GitHub` skripta verziju i objavi u javnom repozitorijumu `Munja02102/crosshare-verzije`, odakle je svaki računar sam povuče. Tamo idu samo `izdanje.json` (opis potpisan ključem iz `config.json`) i `crosshare-<vreme komita>.exe`, uvek samo za jednu verziju. Objavi tek kad korisnik kaže da je verzija dobra.
+5. `crosshare.exe` u korenu ne prepisuj. Zameni ga korisnik klikom na **Ažuriraj**, a drugi računar ga povuče sa GitHub-a ili preko veze. Ne gasi program sam, nego zamoli korisnika (desni klik na ikonu, pa **Zaustavi**).
 6. Ako `dev/` ne postoji, napravi ga iz korena: `git worktree add dev dev`.
 7. `config.json` sadrži tajni ključ. Nikad ga ne komituj, ne kopiraj u odgovore i ne ispisuj `key`.
 8. Kod je na GitHub-u kao **privatan** repozitorijum `Munja02102/crosshare` (remote `origin`). Posle spajanja u `main` pošalji obe grane: `git push origin main dev`. Vidljivost ne menjaj bez izričitog zahteva. Autor komitova je GitHub ime sa skrivenom adresom (`users.noreply.github.com`), već podešeno u `git config` ovog projekta. Pravi mejl korisnika ne sme nigde u projekat.
@@ -36,11 +37,12 @@ Iz korena `dev` znači i folder i granu, pa neke git komande odbiju da rade. Tad
 
 | Fajl | Sadržaj |
 |---|---|
-| `main.go` | Ulaz, argumenti `-config`, `-viewer`, `-drag`, `-mirror`, `-restarted`, `-settings`, `-news`, `-version` i `-describe`, jedna instanca, gašenje i ponovno pokretanje posle izmene veze. |
+| `main.go` | Ulaz, argumenti `-config`, `-viewer`, `-drag`, `-mirror`, `-restarted`, `-settings`, `-news`, `-version`, `-describe` i `-sign`, jedna instanca, gašenje i ponovno pokretanje posle izmene veze. |
 | `node.go` | `config.json` i `node`, koji povezuje sve delove. Prijem poruka (`node.frame`) i fajlovi preko `prefetch_mb`. |
-| `settings.go`, `settings.html` | Prozor Podešavanja: lokalni HTTP server (127.0.0.1, token) i stranica u Edge prozoru. |
+| `settings.go`, `settings.html` | Prozor Podešavanja: lokalni HTTP server (127.0.0.1, token) i stranica u Edge prozoru. Stranica ima scenu (`acts`, po jedan čin za svaku karticu) i sto sa kontrolama. |
 | `autostart.go` | Pokretanje sa Windowsom kroz Task Scheduler (zadatak `CrosShare`). |
-| `update.go` | Nove verzije iz foldera `nova` ili sa drugog računara: ponuda, provera, zamena `.exe` fajla i povratak na prethodnu. |
+| `update.go` | Nove verzije sa GitHub-a, sa drugog računara ili iz foldera `nova`: ponuda, provera, zamena `.exe` fajla i povratak na prethodnu. |
+| `online.go` | Čitanje i preuzimanje verzije sa GitHub-a, potpis i provera potpisa. |
 | `versions.html` | Prozor Verzije (launcher). Služi ga isti server kao Podešavanja, na adresi `/verzije`. |
 | `art/` | Animirani poster za svaku verziju. Ugrađen je u program i putuje sa opisom verzije na drugi računar. |
 | `changelog.json` | Spisak verzija koji korisnik vidi, najnovija prva. Ugrađen je u program. |
@@ -60,12 +62,14 @@ Iz korena `dev` znači i folder i granu, pa neke git komande odbiju da rade. Tad
 | `canvas.go` | Crtanje oblika i teksta za panel. |
 | `console.go` | Konzola sa porukama. To je drugi proces istog programa (`-viewer`). |
 | `internal/win/` | Win32 pozivi: `win.go` (unos, fokus, prozori, hook), `desktop.go` (clipboard, slojeviti prozori), `shell.go` (ikona, meni, konzola), `ole.go` (COM za prevlačenje), `capture.go` (hvatanje i poređenje slika na grafičkoj karti), `video.go` (H.264 i prikaz), `group.go` (koji prozori idu zajedno, meniji, pomeranje), `priority.go`. |
-| `tools/release.ps1` | Pravi gotovu verziju od grane `main` u folder `nova`. |
+| `tools/release.ps1` | Pravi gotovu verziju od grane `main` u folder `nova`, a sa `-GitHub` je i objavi. |
 | `tools/probe/` | Zaseban alat koji meri koliko brzo fokus može da se prebacuje. |
 | `docs/plan.md` | Šta je korisnik odložio, ideje, šta još nije probano na dva računara i plan za prebacivanje programa. Pročitaj ga kad korisnik pita šta je sledeće. |
 | `link_test.go` | Testovi mreže, fajlova, podešavanja i ivice. Ne diraju miš. |
 | `settings_test.go` | Testovi podešavanja, veličine kursora i ponovnog pokretanja. Ne diraju miš. |
 | `discover_test.go`, `update_test.go` | Testovi pronalaženja, ažuriranja i pauze. Ne diraju miš. |
+| `online_test.go` | Ažuriranje sa GitHub-a, protiv lokalnog servera. Testovi nikad ne idu na internet. |
+| `speed_test.go` | Merenje onoga što program najčešće radi: `go test -run XXX -bench .`. Ne dira miš. |
 | `circles_test.go` | Prečica i krugovi. Krugovi se na trenutak pojave u uglu ekrana, miš se ne dira. |
 | `panel_test.go` | Izgled i dugmad panela. Sa `CROSSHARE_PICTURE=<folder>` snimi slike. |
 | `autostart_test.go` | Pravi zadatak pod drugim imenom, pokreće ga i briše. |
@@ -98,9 +102,12 @@ Iz korena `dev` znači i folder i granu, pa neke git komande odbiju da rade. Tad
 - Tajmer za krugove (`circles.go`) radi samo dok se prečica drži. `arbiter.noteSee` guta slovo A dok je pritisnuto, i pošto se Ctrl pusti, da se ne otkuca.
 - Prečice koje se drže moraju da mogu levom rukom, jer desna drži miš. Ctrl+Alt+Space ne koristi, jer ga koristi Claude aplikacija.
 - Posteri u Verzijama sami smanje broj (`settle`) kad je spisak duži, pa najviše pet stavki staje. Crna podloga postera je `#262626`, da se vidi na okviru.
-- Izgled proveri i u najmanjoj veličini: 900×740 za Podešavanja, 900×640 za Verzije.
+- Izgled proveri i u najmanjoj veličini: 900×640 za oba prozora, i sa zamenjenim stranama.
 - U Podešavanjima `flood` prvo pusti boju preko polovine, pa tek onda `paint` promeni podlogu. Umanjeni posteri u Verzijama su zamrznuti (`frozen`), jer bi osam animacija trošilo više od velike.
-- Panel se crta 25 puta u sekundi dok je otvoren. Donji deo se crta samo kad se promeni ono što prikazuje (`stillKey`).
+- Na sceni svako ima svoj red: imena gore, miševi između `view.top` i `view.foot`, fajlovi na dnu. **Ništa što se pomera ne sme da pređe preko teksta ili kontrole.** Na to se korisnik izričito žalio. Isto važi za panel.
+- Svaka animacija mora nešto da objasni. Novo podešavanje zato dobija i svoj deo u `acts`. Scena se sama zaustavi 40 s posle poslednjeg pomeranja miša.
+- Potpis verzije koristi ključ izveden iz `key`, sa oznakom `"crosshare release v1"`. Ako se oznaka promeni, stari programi odbijaju nove verzije. Isto važi za polja `note` i `sig` i za ime `crosshare-<Build>.exe`.
+- `readFrameInto` ponovo koristi istu memoriju za `msgData`, pa sadržaj te poruke ne sme da se čuva posle obrade.- Panel se crta oko 60 puta u sekundi dok je otvoren. Donji deo se crta samo kad se promeni ono što prikazuje (`stillKey`).
 - Između stranica prozora prelazi se sa `location.replace`, jer stranica sa istorijom ne može sama da zatvori prozor.
 - Stranica podešavanja ne učitava ništa sa interneta. Zahtevi bez tokena ili sa drugim `Host` moraju da budu odbijeni.
 - Tekst `"crossshare identity v1"` u `link.go` namerno ima staro ime. Ako se promeni, verzije sa istim ključem odbijaju jedna drugu.
@@ -112,8 +119,8 @@ Odluke korisnika koje ne treba menjati bez pitanja:
 - Istovremeni rad oba korisnika je suština programa. Ne žrtvuj ga zbog jednostavnosti.
 - Prenosi se samo slika prozora koji korisnik sam prevuče, nikad ceo ekran. Kad ništa nije prevučeno, to ne sme ništa da troši.
 - Prihvaćeno ograničenje: dok jedan drži dugme miša, drugi čeka.
-- Program ništa ne šalje na internet. Na GitHub-u je samo kod, a nove verzije stižu iz foldera `nova` i sa drugog računara.
-- Izgled treba da bude hrabar i svoj, ne obična kontrolna tabla. Drži se postojećeg jezika: velike površine u bojama korisnika, ogroman Bahnschrift, crna `#141414`, talasi i miš kao znak. Novi izgled uvek pogledaj na slici pre nego što kažeš da je gotov.
+- Program na internetu radi samo jedno: sa GitHub-a preuzima nove verzije (korisnik je to tražio za 2.0). Ne šalje ništa o korisniku ni o računaru, a gledanje može da se isključi (`online_updates`).
+- Izgled treba da bude hrabar i svoj, ne obična kontrolna tabla. Drži se postojećeg jezika: velike površine u bojama korisnika, ogroman Bahnschrift, crna `#141414`, ivica kao struna i miš kao znak. Novi izgled uvek pogledaj na slici pre nego što kažeš da je gotov.
 
 ## Izgradnja i provera
 

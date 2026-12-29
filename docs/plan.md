@@ -9,6 +9,7 @@ Korisnik je 29.12.2026. javio da program radi, ali bez pojedinosti. Ovo još nij
 - da se računari sami nađu u mreži
 - da drugi računar povuče novu verziju preko veze
 - pauza
+- preuzimanje verzije sa GitHub-a (2.0) na oba računara
 - prevlačenje prozora: ukupno kašnjenje, drugi računar bez Intelove karte, monitori različite veličine teksta
 
 ## Odložio korisnik
@@ -18,9 +19,8 @@ Korisnik je 29.12.2026. javio da program radi, ali bez pojedinosti. Ovo još nij
 ## Ideje koje su predložene, a nisu izabrane
 
 - **Prečica za prozor.** Pošalje prozor u kom radiš na drugi računar i vrati ga, bez prevlačenja.
-- **Prevučeni prozori u panelu,** sa dugmetom Vrati i stvarnim kašnjenjem slike.
+- **Prevučeni prozori i u panelu.** Spisak sa dugmetom Vrati za sada postoji samo u Podešavanjima.
 - **Istorija kopiranog** sa oba računara, samo u memoriji. Preskače ono što menadžeri lozinki označe kao privatno.
-- **Preuzimanje verzija sa interneta** (GitHub), za kad računari nisu u istoj mreži. Traži nalog korisnika i njegov izričit pristanak.
 
 ## Prebacivanje programa na drugi računar
 

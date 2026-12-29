@@ -5,10 +5,12 @@
 <meta name="viewport" content="width=device-width">
 <title>CrosShare</title>
 <style>
-/* A gallery: every version is a large poster that moves, in a dark frame. It can be
-   pulled aside by hand, behind a wave, and a click on it says "look here". Below
+/* A gallery on the same stage and desk as the settings: every version is a large
+   poster that moves. It can be pulled aside by hand, behind a wave, and a click on it says "look here". Below
    it lies the row of all posters, small and still, and one large button. An update
    rises through the whole window like water. */
+@view-transition { navigation: auto; }
+::view-transition-group(*) { animation-duration: .4s; animation-timing-function: cubic-bezier(.5, 0, .1, 1); }
 :root { --me: #2f9bff; --guest: #ff5a1f; --ink-me: #141414; --ink-guest: #141414; --black: #141414; --dock: 146px; --spring: cubic-bezier(.3, 1.6, .5, 1); --out: cubic-bezier(.2, .8, .2, 1); }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
@@ -17,11 +19,11 @@ button, input { font: inherit; color: inherit; }
 h1, h2, .sign { font-family: Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; }
 
 /* ---- posters ---- */
-#stage { position: absolute; inset: 14px 14px var(--dock); border-radius: 34px; overflow: hidden; outline: 0; cursor: grab; user-select: none; touch-action: pan-y; }
+#stage { position: absolute; inset: 0 0 var(--dock); overflow: hidden; view-transition-name: stage; outline: 0; cursor: grab; user-select: none; touch-action: pan-y; }
 #stage.pulled { cursor: grabbing; }
 .poster { position: absolute; inset: 0; overflow: hidden; background: var(--bg); color: var(--ink); }
 .poster img { position: absolute; right: -4%; top: 50%; height: min(102%, 61vw); aspect-ratio: 1; translate: var(--dx, 0) calc(-50% + var(--dy, 0px)); pointer-events: none; }
-.words { position: absolute; left: 34px; top: 0; bottom: 0; width: 48%; display: flex; flex-direction: column; justify-content: center; }
+.words { position: absolute; left: 40px; top: 0; bottom: 0; width: 48%; display: flex; flex-direction: column; justify-content: center; }
 .poster .words { translate: calc(var(--dx, 0px) * -.3) calc(var(--dy, 0px) * -.3); }
 .tag { align-self: flex-start; padding: 5px 18px 7px; border-radius: 19px; background: var(--ink); color: var(--bg); font: 600 19px/1.3 Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; }
 .poster h1 { margin: 28px 0 0 -.02em; font-size: min(46vh, 31vw); line-height: .78; font-weight: 700; letter-spacing: -.045em; white-space: nowrap; }
@@ -44,20 +46,13 @@ h1, h2, .sign { font-family: Bahnschrift, "Segoe UI", sans-serif; font-stretch: 
 .ring:nth-of-type(even) { animation-delay: .16s; }
 @keyframes ring { from { transform: scale(.04); opacity: 1; } 60% { opacity: 1; } to { transform: none; opacity: 0; } }
 
-#bar { position: absolute; z-index: 4; right: 30px; top: 30px; display: flex; align-items: center; gap: 22px; height: 50px; padding: 0 7px 0 22px; border-radius: 25px; background: var(--black); font-weight: 600; font-size: 15px; }
-#settings { height: 38px; padding: 0 20px; border: 0; border-radius: 19px; background: #fff; color: var(--black); font: 600 18px Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; cursor: pointer; transition: transform .2s var(--spring); }
-#settings:hover { transform: scale(1.06); }
-.switch { display: flex; align-items: center; gap: 11px; cursor: pointer; }
-.switch input { appearance: none; position: relative; flex: none; width: 54px; height: 28px; margin: 0; border: 3px solid #fff; border-radius: 9px; cursor: pointer; transition: background .25s; }
-.switch input::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: #fff; }
-.switch input::after { content: ""; position: absolute; left: 7px; top: 3px; width: 11px; height: 17px; background: #fff; clip-path: polygon(0 0, 0 86%, 30% 67%, 52% 100%, 76% 94%, 55% 62%, 100% 62%); transition: transform .3s var(--spring), background .25s; }
-.switch input:checked { background: #fff; }
-.switch input:checked::before { background: #999; }
-.switch input:checked::after { background: var(--black); transform: translateX(25px); }
-.plain { padding: 0; border: 0; background: none; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+#bar { position: absolute; z-index: 4; right: 18px; top: 18px; display: flex; gap: 8px; }
+#bar button { height: 44px; padding: 0 21px 1px; border: 0; border-radius: 22px; background: var(--black); color: #fff; font: 600 19px Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; cursor: pointer; transition: transform .2s var(--spring); }
+#bar button:hover:not(:disabled) { transform: scale(1.05); }
+#bar button:disabled { color: #a8a8a8; cursor: default; }
 
 /* ---- the row of small posters ---- */
-#dock { position: absolute; inset: auto 0 0; height: var(--dock); display: flex; align-items: center; gap: 30px; padding: 0 28px 0 0; background: var(--black); }
+#dock { position: absolute; inset: auto 0 0; height: var(--dock); display: flex; align-items: center; gap: 30px; padding: 0 28px 0 0; background: var(--black); view-transition-name: desk; }
 #row { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 10px; height: 178px; margin-top: -32px; padding: 0 40px 44px 48px; overflow-x: auto; scrollbar-width: none; mask: linear-gradient(90deg, #0000 0, #000 48px, #000 calc(100% - 40px), #0000); }
 #row button {
   position: relative; flex: none; width: 70px; height: 70px; padding: 0; border: 0; border-radius: 16px; background: var(--ground); cursor: pointer;
@@ -98,8 +93,8 @@ h1, h2, .sign { font-family: Bahnschrift, "Segoe UI", sans-serif; font-stretch: 
 </style>
 <main id="stage" tabindex="-1" aria-live="polite"></main>
 <div id="bar">
-  <label class="switch">Ažuriraj sam kad niko ne radi<input type="checkbox" id="auto"></label>
-  <button type="button" class="plain" id="back" hidden></button>
+  <button type="button" id="back" hidden></button>
+  <button type="button" id="search">Proveri ima li nove</button>
   <button type="button" id="settings">Podešavanja</button>
 </div>
 <nav id="dock" aria-label="Verzije">
@@ -324,7 +319,6 @@ async function load() {
   const before = shown?.version, changed = mine !== v.mine
   releases = v.releases || []
   mine = v.mine
-  $('auto').checked = v.auto
   $('back').hidden = !v.previous
   $('back').textContent = 'Vrati ' + v.previous
   $('row').replaceChildren(...[...releases].reverse().map(r => {
@@ -354,7 +348,7 @@ async function load() {
 let level = 0, goal = 0, moving = false
 function rise(t) {
   // It slows down before the top, because nobody knows how long a download takes.
-  level = calm.matches ? goal : level + (goal - level) * (goal === 1 ? .1 : .022)
+  level = calm.matches ? goal : level + (goal - level) * (goal === 1 || state.part ? .1 : .022)
   const w = innerWidth, h = innerHeight, y = h * (1 - level), s = Math.max(0, Math.min(1, level * 10, (1 - level) * 10)), pts = []
   for (let i = 0; i <= 36; i++) {
     const x = i / 36 * w
@@ -376,9 +370,11 @@ function update(v) {
   const busy = state.state === 'loading', offer = state.state === 'offer'
   $('update').hidden = !offer && !busy
   $('update').disabled = busy
+  const part = busy && state.part ? Math.round(state.part * 100) + '%' : ''
+  $('water').querySelector('p').textContent = part === '100%' ? 'Proveravam…' : 'Preuzimam ' + (part || '…')
   $('update').lastElementChild.textContent = busy ? 'Preuzimam…' : state.failed ? 'Pokušaj ponovo' : 'Ažuriraj na ' + state.version
   $('how').textContent = state.failed ? 'Nije uspelo: ' + state.failed :
-    busy ? '' : offer ? (state.folder ? 'Spremna na ovom računaru' : 'Stiže sa drugog računara' + (guest ? `, ${guest}` : '')) :
+    busy ? '' : offer ? { folder: 'Spremna na ovom računaru', net: 'Čeka te na GitHub-u' }[state.from] || 'Stiže sa drugog računara' + (guest ? `, ${guest}` : '') :
     state.state === 'older' ? `Imaš najnoviju verziju, a ${guest || 'drugi računar'} ima ${state.version}` : 'Imaš najnoviju verziju'
   if (busy && goal === 0) {
     const n = $('water').querySelector('h1'), bg = shown && ground(shown) === color.guest ? color.me : color.guest
@@ -387,7 +383,7 @@ function update(v) {
     $('water').style.setProperty('--bg', bg)
     $('water').style.setProperty('--ink', ink(bg))
   }
-  if (!ended) pour(busy ? .84 : 0)
+  if (!ended) pour(busy ? state.part ? .1 + state.part * .8 : .84 : 0) // from GitHub it rises as far as the program has come
 }
 
 $('update').onclick = async () => {
@@ -405,11 +401,17 @@ $('back').onclick = async () => {
   } catch { /* the program may already be on its way out */ }
   $('back').disabled = ended
 }
-$('auto').onchange = async e => {
-  const on = e.target.checked
-  let ok = false
-  try { ok = (await ask('/save', { auto_update: on })).ok } catch { }
-  if (!ok) { e.target.checked = !on; if (!ended) say('Nije promenjeno, program ne odgovara.') }
+$('search').onclick = async () => {
+  const b = $('search')
+  b.disabled = true
+  b.textContent = 'Gledam na GitHub-u…'
+  try {
+    const r = await ask('/search', {}), a = await r.json()
+    if (!r.ok) say('Nisam uspeo da proverim: ' + a.error)
+    else if (!a.version) say('Na GitHub-u nema novije od tvoje.') // a newer one shows itself
+  } catch { if (!ended) say('Program ne odgovara.') }
+  b.textContent = 'Proveri ima li nove'
+  b.disabled = ended
 }
 $('settings').onclick = () => { leaving = true; location.replace('/#' + token) }
 

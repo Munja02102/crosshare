@@ -44,7 +44,7 @@ func testSettings(t *testing.T) (s *settings, open func() settingsWindow, applie
 	c := defaultConfig()
 	c.Key = "settings-test-key-123"
 	applied, restarts = make(chan config, 5), make(chan bool, 5)
-	s = &settings{auto: &fakeAutostart{}, pause: func(bool) {}, update: &fakeUpdates{}, path: filepath.Join(t.TempDir(), "config.json"), cfg: c,
+	s = &settings{auto: &fakeAutostart{}, pause: func(bool) {}, takeBack: func(uint32) {}, update: &fakeUpdates{}, path: filepath.Join(t.TempDir(), "config.json"), cfg: c,
 		live: func() live { return live{Connected: true} }, apply: func(c config) { applied <- c }, restart: func() { restarts <- true }}
 	if err := c.write(s.path); err != nil {
 		t.Fatal(err)
@@ -91,6 +91,29 @@ func TestSettingsAreSavedAndApplied(t *testing.T) {
 	}
 	if again, _ := readConfig(s.path); again.Peer != "192.168.1.7" || again.CursorSize != 90 || len(applied) != 0 {
 		t.Fatalf("the file holds %+v", again)
+	}
+}
+
+func TestSettingsWindowGivesOrders(t *testing.T) {
+	s, open, _, _ := testSettings(t)
+	var back []uint32
+	s.takeBack = func(id uint32) { back = append(back, id) }
+	w := open()
+	if code, a := w.do("POST", "/window", `{"id":4000000000}`, nil); code != 200 || len(back) != 1 || back[0] != 4000000000 {
+		t.Error(code, a, back)
+	}
+	for _, bad := range []string{`{}`, `{"id":-1}`, `x`} {
+		if code, _ := w.do("POST", "/window", bad, nil); code != 400 || len(back) != 1 {
+			t.Errorf("%s: %d", bad, code)
+		}
+	}
+	if code, a := w.do("POST", "/search", "{}", nil); code != 400 || !strings.Contains(a, errNoRelease.Error()) {
+		t.Error(code, a)
+	}
+	for _, p := range []string{"/window", "/search"} {
+		if code, _ := w.do("POST", p, `{"id":5}`, func(r *http.Request) { r.Header.Del("X-Token") }); code != 403 || len(back) != 1 {
+			t.Errorf("%s works for strangers: %d", p, code)
+		}
 	}
 }
 
@@ -249,9 +272,11 @@ func TestSettingsPreview(t *testing.T) {
 	}
 	start := time.Now()
 	var paused, loading atomic.Bool
+	var began atomic.Int64
 	s.pause = paused.Store
 	s.update = &fakeUpdates{shown: previewVersions(), accepted: func() {
 		loading.Store(true)
+		began.Store(time.Now().UnixNano())
 		time.AfterFunc(5*time.Second, func() { restarts <- true })
 	}}
 	s.live = func() live {
@@ -268,10 +293,13 @@ func TestSettingsPreview(t *testing.T) {
 			v.Away, v.Present = false, false
 		}
 		v.See = [2]bool{int(at)%7 == 5, int(at)%11 == 3}
+		if v.Connected && how != "calm" {
+			v.Windows = []shownWindow{{1, "Izveštaj za decembar - Word", true}, {2, "Nova kartica - Google Chrome", false}}
+		}
 		if v.Connected && at > 4 && how != "calm" {
-			v.Update = updateState{State: "offer", Version: previewVersions().Releases[0].Version}
+			v.Update = updateState{State: "offer", From: fromNet, Version: previewVersions().Releases[0].Version}
 			if loading.Load() {
-				v.Update.State = "loading"
+				v.Update.State, v.Update.Part = "loading", min(time.Since(time.Unix(0, began.Load())).Seconds()/5, 1)
 			}
 		}
 		if part := math.Mod(at, 14) / 9; v.Connected && part < 1.2 && how != "calm" {

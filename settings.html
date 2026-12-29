@@ -5,350 +5,256 @@
 <meta name="viewport" content="width=device-width">
 <title>CrosShare</title>
 <style>
-/* The window is the two monitors: each half is painted in the colour of its
-   person's cursor, and the edge between them is a string that can be pulled.
-   The two giant arrows are the people themselves, where they are right now, and
-   they walk behind two calm cards with everything that can be changed. Things
-   are changed by doing them: a drop of colour floods its half, and a small arrow
-   walks through a switch as a mouse does through the edge. What is needed once a
-   year, the connection, grows out of the island below. */
+/* A stage and a desk. The stage is the two monitors, each painted in the colour
+   of its person's cursor, with a string for the edge between them. Below lies a
+   quiet black desk with the controls, one subject at a time. Whatever is chosen
+   on the desk is acted out on the stage by the two mice: how hard the edge has
+   to be pushed, how large a mouse is over there, whether the computers hear each
+   other. The stage has its own rows for names, for the mice and for files, and
+   nothing on it ever passes over anything that can be read or clicked. */
+@view-transition { navigation: auto; }
 :root {
-  --me: #2f9bff; --guest: #ff5a1f;
-  --ink-me: #141414; --ink-guest: #141414; --lift-me: #fff; --lift-guest: #fff;
-  --black: #141414; --gap: 18px; --foot: 72px; --round: 30px;
-  --spring: cubic-bezier(.3, 1.6, .5, 1); --out: cubic-bezier(.2, .8, .2, 1);
+  --me: #2f9bff; --guest: #ff5a1f; --ink-me: #141414; --ink-guest: #141414;
+  --black: #141414; --grey: #2b2b2b; --desk: 302px; --side: 40px;
+  --spring: cubic-bezier(.3, 1.5, .5, 1); --out: cubic-bezier(.2, .8, .2, 1);
+  --sign: Bahnschrift, "Segoe UI", sans-serif;
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
-body {
-  margin: 0; min-width: 900px; min-height: 740px; position: relative; overflow-x: hidden; display: grid;
-  background: var(--black); color: var(--black); font: 16px/1.4 "Segoe UI", sans-serif;
-}
+body { margin: 0; min-width: 900px; min-height: 640px; position: relative; overflow: hidden; background: var(--black); color: #fff; font: 16px/1.4 "Segoe UI", sans-serif; }
 button, input { font: inherit; color: inherit; }
-.big, h1, h2, .name { font-family: Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; }
+button { cursor: pointer; }
+p { margin: 0; }
 
-#stage { position: absolute; inset: 0; width: 100%; height: 100%; }
-.ready .paint { transition: fill .5s, stroke .5s; }
-.flooding .paint { transition: none; }
-.who use { stroke-width: 1.1; stroke-linejoin: round; }
-.hill { transition: fill .4s; }
-#string { fill: none; stroke: var(--black); stroke-width: 7; stroke-linecap: round; transition: stroke-width .35s var(--spring); }
-.paused #string { stroke-width: 40; }
-.wave { fill: none; stroke: currentColor; stroke-width: .7; opacity: 0; }
+/* ---- the stage ---- */
+#stage { position: absolute; inset: 0 0 var(--desk); overflow: hidden; view-transition-name: stage; }
+#scene { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ready .field { transition: fill .45s; }
+.flooding .field { transition: none; }
+#string { fill: none; stroke: var(--black); stroke-width: 7; stroke-linecap: round; transition: stroke-width .4s var(--spring); }
+.paused #string { stroke-width: 44; }
+.mouse path { stroke-linejoin: round; transition: fill .2s, stroke .2s; }
+.wave { fill: none; stroke-width: 3; opacity: 0; }
 .seeing .wave { animation: wave 1.1s infinite linear; }
-.wave:nth-child(2) { animation-delay: -.55s !important; }
-@keyframes wave { 0% { r: .6px; opacity: .5; } 100% { r: 6.5px; opacity: 0; } }
+.seeing .wave + .wave { animation-delay: -.55s; }
+@keyframes wave { 0% { r: 6px; opacity: .8; } 100% { r: 62px; opacity: 0; } }
+.tag rect { stroke: #fff; stroke-width: 2; }
+.tag text { font: 600 14px "Segoe UI", sans-serif; }
 
-/* ---- the halves ---- */
-#halves { position: relative; display: grid; grid-template: auto auto auto 1fr auto / 1fr 1fr; padding-bottom: calc(var(--foot) + 2 * var(--gap)); }
-.half { grid-row: 1 / -1; display: grid; grid-template-rows: subgrid; align-content: start; min-width: 0; padding: 26px 88px 0 36px; color: var(--ink); --field: var(--me); --ink: var(--ink-me); --lift: var(--lift-me); transition: color .35s; }
-.half + .half, .swapped #me { padding: 26px 36px 0 88px; }
-.swapped #guest { order: -1; padding: 26px 88px 0 36px; }
-#guest { --field: var(--guest); --ink: var(--ink-guest); --lift: var(--lift-guest); view-transition-name: guest; }
-#me { view-transition-name: me; }
-.where { display: flex; gap: 12px; align-items: baseline; padding-left: 4px; font-weight: 600; }
-.where span { font-weight: 400; }
-.half + .half .where, .swapped #me .where { justify-content: flex-end; padding-right: 4px; }
-.swapped #guest .where { justify-content: flex-start; }
-.name {
-  display: block; align-self: end; width: 100%; margin: 4px 0 0; padding: 0; border: 0; background: none; outline: 0;
-  font-size: 150px; line-height: 1.06; font-weight: 700; letter-spacing: -.03em; white-space: nowrap; overflow: hidden;
-}
-input.name { border-radius: 14px; transition: background .2s; }
-input.name:is(:hover, :focus) { background: color-mix(in srgb, var(--ink) 10%, transparent); }
-.name::placeholder { color: inherit; opacity: 1; }
-.now { min-height: 32px; margin: 4px 0 0 4px; font: 600 24px/32px Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; }
+.side { position: absolute; top: 0; width: 50%; padding: 20px 64px 0 var(--side); color: var(--ink); transition: color .35s; }
+#side-me { --ink: var(--ink-me); view-transition-name: me; }
+#side-guest { --ink: var(--ink-guest); view-transition-name: guest; }
+.side.right { left: 50%; padding: 20px var(--side) 0 64px; }
+.where { height: 26px; font-weight: 600; }
+.right .where { text-align: right; }
+.name { display: block; margin: 0 0 0 -.03em; padding: 0; border: 0; background: none; color: inherit; text-align: left; font-family: var(--sign); font-stretch: 75%; font-weight: 700; font-size: 130px; line-height: 1.12; letter-spacing: -.03em; white-space: nowrap; position: relative; }
+.now { height: 32px; font: 600 23px/32px var(--sign); font-stretch: 75%; white-space: nowrap; }
+.keys { display: none; gap: 7px; margin-top: 14px; }
+.program .keys { display: flex; animation: up .4s both var(--out); }
+kbd { min-width: 46px; height: 42px; padding: 0 13px; border-radius: 11px; background: #fff; box-shadow: 0 5px 0 #0003; color: var(--black); font: 600 20px/43px var(--sign); font-stretch: 75%; text-align: center; transition: translate .12s, box-shadow .12s, background .15s, color .15s; }
+.down kbd { translate: 0 5px; box-shadow: 0 0 0 #0003; background: var(--black); color: #fff; }
 
-.card {
-  grid-row: 5; display: flex; flex-direction: column; justify-content: space-between; gap: 18px; padding: 20px 24px 18px; border-radius: var(--round);
-  background: color-mix(in srgb, var(--field) 80%, var(--lift)); transition: background .45s;
-}
-label, .label { display: block; font-weight: 600; }
-.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 30px; margin-bottom: 10px; }
-.row { display: flex; align-items: center; gap: 12px; }
-
-input.box {
-  width: 100%; min-width: 0; height: 46px; padding: 2px 16px 0; outline: 3px solid transparent; border: 0; border-radius: 14px;
-  background: color-mix(in srgb, var(--ink) 14%, transparent); font: 600 18px Bahnschrift, "Segoe UI", sans-serif; transition: outline-color .15s, background .15s;
-}
-input.box:hover { background: color-mix(in srgb, var(--ink) 20%, transparent); }
-input.box:focus { outline-color: var(--ink); }
-input.box::placeholder { color: inherit; opacity: .75; font-weight: 400; }
-input.box:invalid { outline: 3px dashed var(--ink); }
-input[type=number] { appearance: textfield; }
-input::-webkit-inner-spin-button { display: none; }
-.top .box { height: 30px; padding: 1px 8px 0; border-radius: 10px; font-size: 16px; text-align: center; background: color-mix(in srgb, var(--ink) 9%, transparent); }
-.w1 { width: 50px !important; flex: none; }
-.w2 { width: 92px !important; flex: none; }
-.pixels { display: flex; align-items: center; gap: 6px; }
-
-/* drops of colour */
-.drops { display: flex; justify-content: space-between; }
-.drop {
-  position: relative; flex: none; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%; background: var(--drop); cursor: pointer;
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ink) 26%, transparent); transition: transform .3s var(--spring), border-radius .3s var(--spring), box-shadow .25s;
-}
-.drop:hover { transform: translateY(-5px) scale(1.1); }
-.drop:active { transform: scale(.86); }
-.drop[aria-pressed=true] { border-radius: 50% 0 50% 50%; transform: rotate(-45deg) scale(.92); box-shadow: 0 0 0 3px color-mix(in srgb, var(--field) 80%, var(--lift)), 0 0 0 7px var(--ink); }
-.any { display: grid; place-content: center; color: var(--on); font: 600 27px/1 Bahnschrift, sans-serif; overflow: hidden; }
-.any input { position: absolute; inset: -8px; width: 60px; height: 60px; opacity: 0; cursor: pointer; }
-
-/* the size of the mouse: a wedge that grows, and above it the mouse as the
-   other person sees it */
-#wedge { position: relative; height: 34px; margin-top: 58px; }
-#wedge .track { position: absolute; inset: 0; width: 100%; height: 100%; }
-input[type=range] { position: absolute; inset: 0; width: 100%; height: 34px; margin: 0; appearance: none; background: none; cursor: ew-resize; }
-input[type=range]::-webkit-slider-thumb { appearance: none; width: 32px; height: 32px; border-radius: 50%; border: 0; background: radial-gradient(var(--field) 7px, var(--ink) 8px); transition: transform .2s var(--spring); }
-input[type=range]:hover::-webkit-slider-thumb { transform: scale(1.15); }
-#true-size { position: absolute; z-index: 2; left: 0; right: 0; bottom: 100%; height: 0; pointer-events: none; }
-#true-size div { position: absolute; left: 0; bottom: 4px; transition: opacity .2s; }
-#true-size svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
-#true-size b { position: absolute; left: 50%; top: 80%; border: 2px solid #fff; border-radius: 99px; background: var(--field); color: var(--ink); font-weight: 600; line-height: 1.33; white-space: nowrap; }
-/* the guest's mouse, as it looks on this screen */
-#seen { position: relative; height: 78px; margin-top: 2px; border-radius: 18px; background: color-mix(in srgb, var(--ink) 9%, transparent); overflow: hidden; }
-#seen span { position: absolute; left: 18px; top: 50%; translate: 0 -50%; font-weight: 600; }
-#seen div { position: absolute; left: 58%; top: 11px; width: 40px; height: 40px; animation: stroll 7s infinite ease-in-out; }
-#seen svg { position: absolute; inset: 0; overflow: visible; }
-#seen b { position: absolute; left: 20px; top: 30px; padding: 0 9px 2px; border: 2px solid #fff; border-radius: 99px; background: var(--field); color: var(--ink); font-size: 14px; font-weight: 600; line-height: 1.33; white-space: nowrap; transform-origin: 0 0; transition: transform .3s var(--spring); }
-#seen.nameless b { transform: scale(0); }
-@keyframes stroll { 0%, 100% { translate: 0 0; } 30% { translate: 26px 9px; } 65% { translate: -18px 4px; } }
-/* A large one would lie over the drops, so it comes only while it is changed. */
-#true-size.large div { opacity: 0; }
-#wedge:is(:hover, :focus-within) #true-size.large div { opacity: 1; }
-
-/* a switch is two small monitors, and the arrow says which one it is on */
-.switches { display: grid; gap: 4px; margin: 0 -10px; }
-.switch { display: flex; align-items: center; gap: 14px; min-height: 44px; padding: 0 10px; border-radius: 14px; cursor: pointer; font: 600 21px/1.1 Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; transition: background .2s; }
-.switch:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
-.switch input { appearance: none; position: relative; flex: none; width: 62px; height: 32px; margin: 0; border: 3px solid var(--ink); border-radius: 10px; cursor: pointer; transition: background .25s; }
-.switch input::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: var(--ink); transition: background .25s; }
-.switch input::after {
-  content: ""; position: absolute; left: 8px; top: 3px; width: 13px; height: 20px; background: var(--ink);
-  clip-path: polygon(0 0, 0 86%, 30% 67%, 52% 100%, 76% 94%, 55% 62%, 100% 62%); transition: transform .34s var(--spring), background .25s;
-}
-.switch input:checked { background: var(--ink); }
-.switch input:checked::before { background: color-mix(in srgb, var(--field) 45%, var(--ink)); }
-.switch input:checked::after { background: color-mix(in srgb, var(--field) 80%, var(--lift)); transform: translateX(29px); }
-.switch:hover input::after { transform: translateX(5px); }
-.switch:hover input:checked::after { transform: translateX(24px); }
-
-.solid {
-  position: relative; flex: none; height: 48px; padding: 0 26px; display: inline-flex; align-items: center; cursor: pointer;
-  border: 0; border-radius: 24px; background: var(--ink); color: var(--field); font: 600 20px Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; white-space: nowrap; transition: transform .2s var(--spring), background .35s;
-}
-.solid:hover { transform: scale(1.05); }
-.solid:active { transform: scale(.96); }
-.plain { flex: none; height: 48px; padding: 0 18px; border: 0; border-radius: 24px; background: none; font: 600 20px Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; cursor: pointer; transition: background .2s; }
-.plain:hover { background: color-mix(in srgb, var(--ink) 16%, transparent); }
-:is(button, input[type=range], input[type=checkbox]):focus-visible, .any:focus-within { outline: 3px solid var(--ink); outline-offset: 3px; }
-
-/* ---- on the edge ---- */
-#status {
-  position: absolute; z-index: 2; left: 50%; top: 14px; transform: translateX(-50%); height: 40px; padding: 0 20px 1px; border: 0; border-radius: 20px; background: var(--black); color: #fff;
-  font: 600 18px Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; white-space: nowrap; cursor: pointer; transition: scale .25s var(--spring);
-}
-#status:hover { scale: 1.06; }
-#status:focus-visible { outline: 3px solid #fff; outline-offset: -6px; }
+#status { position: absolute; left: 50%; top: 16px; translate: -50% 0; height: 38px; padding: 0 19px 1px; border: 0; border-radius: 19px; background: var(--black); font: 600 18px var(--sign); font-stretch: 75%; white-space: nowrap; }
 #status i { display: inline-block; width: 11px; height: 11px; margin-right: 10px; border-radius: 50%; background: #fff; vertical-align: 1px; animation: look 1.1s infinite; }
 .linked #status i { background: #35d07f; animation: none; }
 @keyframes look { 50% { transform: scale(.35); } }
-#edge { position: absolute; z-index: 2; left: 50%; top: 33%; transform: translateX(-50%); display: grid; justify-items: center; gap: 10px; pointer-events: none; }
-#edge button { pointer-events: auto; }
-#pull {
-  position: relative; width: 124px; height: 124px; display: grid; place-content: center; border: 0; border-radius: 50%;
-  background: var(--black); color: #fff; cursor: ew-resize; touch-action: none; user-select: none; transition: scale .25s var(--spring);
-}
-#pull:hover { scale: 1.06; }
-#pull svg { position: absolute; inset: 0; transform: rotate(-90deg); }
-#pull circle { fill: none; stroke-width: 7; stroke: #333; }
-#pull #force { stroke: url(#both); stroke-linecap: round; stroke-dasharray: var(--part, 0) 1; transition: stroke-dasharray .25s var(--out); }
-.pulling #force { transition: none !important; }
-#pull b { font-size: 48px; line-height: 42px; font-weight: 700; letter-spacing: -.02em; }
-#pull small { font-size: 15px; line-height: 16px; }
-#pull:focus-visible, .round:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
-.round { width: 52px; height: 52px; padding: 0; display: grid; place-content: center; border: 0; border-radius: 50%; background: var(--black); color: #fff; cursor: pointer; transition: scale .2s var(--spring), background .2s; }
-.round:hover { scale: 1.12; }
-#swap svg { transition: transform .4s; }
-#swap:hover svg { transform: rotate(180deg); }
-#tip { padding: 6px 14px; border-radius: 16px; background: var(--black); color: #fff; font-size: 14px; white-space: nowrap; opacity: 0; transition: opacity .2s; pointer-events: none; }
-#edge:has(#pull:hover) #tip, #edge:has(#pull:focus-visible) #tip, #edge.pulling #tip { opacity: 1; }
-#pause .go, .paused #pause .stop { display: none; }
-.paused #pause .go { display: block; }
-.paused #pause { background: #fff; color: var(--black); }
 
-/* ---- the island ---- */
-footer { position: absolute; z-index: 4; left: var(--gap); right: var(--gap); bottom: var(--gap); height: var(--foot); display: flex; align-items: center; gap: 30px; padding: 0 12px 0 24px; border-radius: var(--round); background: var(--black); color: #fff; --ink: #fff; --field: var(--black); }
-.keys { display: flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 15px; }
-kbd { min-width: 30px; height: 30px; padding: 0 9px; border-radius: 8px; background: #fff; box-shadow: 0 4px 0 #8c8c8c; color: var(--black); font: 600 15px/31px Bahnschrift, "Segoe UI", sans-serif; text-align: center; translate: 0 -2px; transition: translate .1s, box-shadow .1s, background .12s; }
-.keys span { margin-left: 8px; }
-.held kbd { background: var(--me); box-shadow: 0 0 0 #8c8c8c; color: var(--ink-me); translate: 0 2px; }
-footer .more { margin-left: auto; }
-footer .more + .solid { margin-left: -18px; }
-.clip { position: absolute; z-index: 1; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
-.clip > .on { pointer-events: auto; }
-#news { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 0 12px 0 28px; background: #fff; color: var(--black); --ink: var(--black); --field: #fff; font: 600 23px Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; transform: translateY(100%); visibility: hidden; transition: transform .35s cubic-bezier(.3, 0, .1, 1), visibility .35s; }
-#news.on { transform: none; visibility: visible; }
-#lane { position: absolute; inset: 0; background: var(--black); transform: translateY(100%); transition: transform .35s cubic-bezier(.3, 0, .1, 1); }
-#lane.on { transform: none; }
-.parcel { position: absolute; top: 12px; height: 48px; display: flex; align-items: center; gap: 12px; max-width: 46%; padding: 0 24px; border-radius: 24px; font: 600 20px Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; white-space: nowrap; transition: left .12s linear; }
-.parcel span { overflow: hidden; text-overflow: ellipsis; }
-.parcel::before { content: ""; position: absolute; z-index: -1; top: 21px; width: 100vw; height: 6px; background: inherit; }
-.parcel.right::before { right: 50%; }
-.parcel.left::before { left: 50%; }
+/* files on their way, in a row of their own at the foot of the stage */
+#lane { position: absolute; left: 14px; right: 14px; bottom: 14px; height: 44px; pointer-events: none; }
+#lane div { position: absolute; left: 0; top: 0; height: 44px; max-width: 44%; display: flex; align-items: center; gap: 12px; padding: 0 20px; border-radius: 22px; background: var(--black); font: 600 18px var(--sign); font-stretch: 75%; white-space: nowrap; opacity: 0; scale: .7; transition: translate .15s linear, opacity .25s, scale .35s var(--spring); }
+#lane.on div { opacity: 1; scale: 1; }
+#lane span { overflow: hidden; text-overflow: ellipsis; }
+#lane b { color: var(--tint); font-weight: 600; }
 
-/* The connection: the island grows, and its upper part is this. */
-#shade { position: absolute; z-index: 3; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .3s; }
-#drawer {
-  position: absolute; z-index: 3; left: var(--gap); right: var(--gap); bottom: var(--gap); display: grid; grid-template-columns: 1fr 1fr; gap: 0 72px; padding: 34px 34px calc(var(--foot) + 18px); background: var(--black); color: #fff; --ink: #fff; --field: var(--black);
-  clip-path: inset(calc(100% - var(--foot)) 0 0 0 round var(--round)); visibility: hidden; transition: clip-path .5s var(--out), visibility .5s;
-}
-.linking #drawer { clip-path: inset(0 0 0 0 round var(--round)); visibility: visible; }
-.linking #shade { opacity: .4; pointer-events: auto; }
-#drawer h2 { margin: -14px 0 8px -4px; font-size: 128px; line-height: 1; letter-spacing: -.03em; }
-#drawer p { margin: 0 0 22px; max-width: 44ch; }
-#link { display: grid; grid-template-columns: 1fr 108px; gap: 16px 14px; align-content: start; }
-#link label { margin: 0 0 6px 4px; }
-#link .wide { grid-column: 1 / -1; }
-#link .solid { background: var(--guest); color: var(--ink-guest); }
-#link .solid:disabled { background: #333; color: #bdbdbd; cursor: default; transform: none; }
-.amount { display: flex; align-items: center; gap: 10px; }
+/* ---- the desk ---- */
+#desk { position: absolute; inset: auto 0 0; height: var(--desk); background: var(--black); view-transition-name: desk; }
+#tabs { position: relative; display: flex; align-items: center; gap: 4px; height: 74px; padding: 0 18px 0 calc(var(--side) - 25px); }
+#tabs [role=tab] { position: relative; height: 46px; padding: 0 12px 2px 25px; border: 0; border-radius: 14px; background: none; color: #a8a8a8; font: 600 25px var(--sign); font-stretch: 75%; white-space: nowrap; transition: color .2s; }
+#tabs [role=tab]:hover { color: #fff; }
+#tabs [aria-selected=true] { color: #fff; }
+/* The mouse stands before the chosen word. It never travels over the others. */
+#tabs [role=tab]::before { content: ""; position: absolute; left: 3px; top: 13px; width: 14px; height: 22px; background: #fff; clip-path: polygon(0 0, 0 86%, 30% 67%, 52% 100%, 76% 94%, 55% 62%, 100% 62%); transform: translate(-7px, -7px) scale(0); transform-origin: 0 0; transition: transform .16s ease-in; }
+#tabs [aria-selected=true]::before { transform: none; transition: transform .38s var(--spring); }
+#versions { margin-left: auto; }
 
-#say { position: absolute; z-index: 5; left: 50%; bottom: calc(var(--foot) + 2 * var(--gap)); transform: translate(-50%, 20px); max-width: 80%; padding: 14px 26px; border-radius: 26px; background: #fff; color: var(--black); font: 600 20px/1.25 Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
-#say.on { opacity: 1; transform: translate(-50%, 0); }
-.ended #halves, .ended footer, .ended #edge { pointer-events: none; }
-.ended #halves, .ended #edge { opacity: .35; }
+.panel { position: absolute; inset: 74px 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 52px; align-content: start; padding: 14px var(--side) 0; visibility: hidden; }
+.panel.on { visibility: visible; }
+.panel.on > * { animation: step .4s both var(--out); }
+.panel.on > :nth-child(2) { animation-delay: .04s; }
+.panel.on > :nth-child(3) { animation-delay: .08s; }
+@keyframes step { from { opacity: 0; transform: translateX(calc(var(--from, 1) * 46px)); } }
+label, .label { display: block; font-weight: 600; }
+.top { display: flex; justify-content: space-between; align-items: center; height: 34px; margin-bottom: 14px; }
+.hint { margin-top: 14px; color: #b4b4b4; font-size: 15px; text-wrap: pretty; }
+.wide { grid-column: span 2; }
+.huge { font: 700 92px/.9 var(--sign); font-stretch: 75%; letter-spacing: -.03em; }
+.huge.word { font-size: 54px; line-height: 83px; }
+.huge small { margin-left: 10px; font-size: 24px; font-weight: 600; letter-spacing: 0; }
 
-/* Everything comes in once, each half from its own side. */
-.half > *, #edge, #status, footer { animation: in .65s both var(--out); animation-delay: calc(var(--i, 0) * 60ms + 60ms); }
-@keyframes in { from { opacity: 0; translate: var(--from, 0) var(--fall, 0); } }
-#me, .swapped #guest { --from: -90px; }
-#guest, .swapped #me { --from: 90px; }
-#status { --fall: -60px; }
-#edge { --fall: 40px; --i: 3; }
-footer { --fall: 110px; --i: 2; }
-.name { --i: 1; }
-.now { --i: 2; }
-.card { --i: 3; }
-::view-transition-group(me), ::view-transition-group(guest) { animation-duration: .45s; animation-timing-function: cubic-bezier(.6, 0, .1, 1); }
+.box { width: 100%; min-width: 0; height: 48px; padding: 1px 16px 0; border: 0; border-radius: 14px; outline: 3px solid transparent; background: var(--grey); font: 600 19px var(--sign); transition: background .15s, outline-color .15s; }
+.box:hover { background: #383838; }
+.box:focus { outline-color: #fff; }
+.box::placeholder { color: #a8a8a8; opacity: 1; }
+.box:invalid { outline: 3px dashed #fff; }
+.box.small { height: 34px; padding: 1px 10px 0; border-radius: 10px; font-size: 17px; text-align: center; }
+input[type=number] { appearance: textfield; }
+input::-webkit-inner-spin-button { display: none; }
+.unit { display: flex; align-items: center; gap: 8px; }
+
+.drops { display: flex; justify-content: space-between; max-width: 420px; }
+.drop { position: relative; flex: none; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: var(--drop); box-shadow: inset 0 0 0 2px #fff3; transition: transform .3s var(--spring), border-radius .3s var(--spring), box-shadow .25s; }
+.drop:hover { transform: translateY(-4px) scale(1.08); }
+.drop:active { transform: scale(.88); }
+.drop[aria-pressed=true] { border-radius: 50% 0 50% 50%; transform: rotate(-45deg) scale(.88); box-shadow: 0 0 0 4px var(--black), 0 0 0 8px #fff; }
+.any { display: grid; place-content: center; overflow: hidden; color: var(--on); font: 600 26px/1 var(--sign); }
+.any input { position: absolute; inset: -8px; width: 60px; height: 60px; opacity: 0; cursor: pointer; }
+
+/* a wedge that grows, filled up to where it is set */
+.slide { position: relative; height: 40px; }
+.slide::before { content: ""; position: absolute; inset: 0; clip-path: polygon(0 42%, 100% 14%, 100% 86%, 0 58%); background: linear-gradient(90deg, transparent calc(var(--part, 0) * 100%), #444 0), var(--fill, #fff); }
+.slide input { position: absolute; inset: 0; width: 100%; height: 40px; margin: 0; appearance: none; background: none; cursor: ew-resize; }
+.slide input::-webkit-slider-thumb { appearance: none; width: 34px; height: 34px; border: 0; border-radius: 50%; background: radial-gradient(var(--black) 7px, #fff 8px); transition: transform .2s var(--spring); }
+.slide input:hover::-webkit-slider-thumb { transform: scale(1.12); }
+
+/* a switch is the two monitors, and the mouse says which one it is on */
+.switch { display: flex; align-items: center; gap: 16px; min-height: 48px; cursor: pointer; font: 600 21px/1.15 var(--sign); font-stretch: 75%; }
+.switch input { appearance: none; position: relative; flex: none; width: 66px; height: 34px; margin: 0; border-radius: 10px; cursor: pointer; background: linear-gradient(90deg, #4a4a4a 31px, var(--black) 0 35px, #363636 0); }
+.switch input::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, var(--left, var(--me)) 31px, var(--black) 0 35px, var(--right, var(--guest)) 0); opacity: 0; transition: opacity .3s; }
+.swapped .switch input { --left: var(--guest); --right: var(--me); }
+.switch input::after { content: ""; position: absolute; left: 9px; top: 7px; width: 13px; height: 20px; background: #fff; clip-path: polygon(0 0, 0 86%, 30% 67%, 52% 100%, 76% 94%, 55% 62%, 100% 62%); transition: transform .36s var(--spring), background .25s; }
+.switch input:checked::before { opacity: 1; }
+.switch input:checked::after { background: var(--black); transform: translateX(35px); }
+.switch:hover input::after { transform: translateX(4px); }
+.switch:hover input:checked::after { transform: translateX(31px); }
+
+.solid { height: 48px; padding: 0 24px 1px; border: 0; border-radius: 24px; background: #fff; color: var(--black); font: 600 20px var(--sign); font-stretch: 75%; white-space: nowrap; transition: transform .2s var(--spring), background .25s, color .25s; }
+.solid:hover:not(:disabled) { transform: scale(1.04); }
+.solid:active:not(:disabled) { transform: scale(.96); }
+.solid.dark { background: var(--grey); color: #fff; }
+.solid:disabled { background: var(--grey); color: #a8a8a8; cursor: default; }
+.solid.hot { background: var(--guest); color: var(--ink-guest); animation: hot 2.4s infinite; }
+@keyframes hot { 0%, 70% { box-shadow: 0 0 0 0 var(--guest); } 100% { box-shadow: 0 0 0 12px transparent; } }
+.big { display: flex; align-items: center; gap: 16px; width: 100%; height: 66px; border-radius: 20px; font-size: 24px; }
+.big + .big { margin-top: 12px; }
+.big svg { flex: none; width: 28px; height: 28px; }
+#pause[aria-pressed=true] { background: #fff; color: var(--black); }
+#pause .go, #pause[aria-pressed=true] .stop { display: none; }
+#pause[aria-pressed=true] .go { display: block; }
+:is(button, .slide input, .switch input):focus-visible, .any:focus-within { outline: 3px solid #fff; outline-offset: 3px; }
+
+#windows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; max-height: 172px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #555 transparent; }
+#windows div { display: flex; align-items: center; gap: 14px; height: 50px; padding: 0 7px 0 14px; border-radius: 15px; background: var(--grey); animation: up .35s both var(--out); }
+#windows i { flex: none; width: 22px; height: 16px; border-radius: 4px; background: var(--tint); }
+#windows span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+#windows button { height: 36px; padding: 0 16px; font-size: 17px; }
+@keyframes up { from { opacity: 0; transform: translateY(18px); } }
+
+#link { grid-column: 1 / -1; display: grid; grid-template-columns: 1.1fr 110px 1.5fr auto; gap: 16px 18px; align-items: end; }
+#link label { margin: 0 0 8px 3px; }
+#link .key { display: flex; gap: 8px; }
+.last { display: flex; gap: 8px; }
+
+#say { position: absolute; z-index: 5; left: 50%; bottom: calc(var(--desk) + 18px); translate: -50% 20px; max-width: 80%; padding: 13px 24px; border-radius: 24px; background: #fff; color: var(--black); font: 600 20px/1.25 var(--sign); font-stretch: 75%; opacity: 0; pointer-events: none; transition: opacity .2s, translate .25s var(--out); }
+#say.on { opacity: 1; translate: -50% 0; }
+.ended #desk, .ended #stage { pointer-events: none; opacity: .4; }
+#say { opacity: 0; } #say.on { opacity: 1; }
+
+.enter .side > * { animation: come .6s both var(--out); }
+.enter .side > :nth-child(2) { animation-delay: .06s; }
+.enter .side > :nth-child(3) { animation-delay: .12s; }
+.enter #tabs > * { animation: up .5s .1s both var(--out); }
+@keyframes come { from { opacity: 0; transform: translateX(var(--far)); } }
+.side { --far: -80px; }
+.side.right { --far: 80px; }
+::view-transition-group(*) { animation-duration: .4s; animation-timing-function: cubic-bezier(.5, 0, .1, 1); }
+
 @media (max-width: 1080px) {
-  .half, .swapped #guest { padding: 24px 74px 0 18px; }
-  .half + .half, .swapped #me { padding: 24px 18px 0 74px; }
-  .card { padding: 16px 18px 12px; gap: 12px; }
-  .drop { width: 34px; height: 34px; }
-  .switch { font-size: 18px; gap: 10px; }
-  footer { gap: 18px; padding-left: 18px; }
-  .keys span { margin-left: 4px; }
-  #drawer { gap: 0 40px; padding-left: 26px; padding-right: 26px; }
+  :root { --side: 26px; }
+  #tabs { gap: 0; }
+  #tabs [role=tab] { padding: 0 8px 2px 23px; font-size: 22px; }
+  .panel { gap: 0 32px; }
+  .switch { font-size: 19px; gap: 12px; }
+  .drop { width: 27px; height: 27px; }
+  .big { font-size: 21px; }
 }
-@media (max-height: 810px) {
-  .card { gap: 10px; }
-  .switches { gap: 0; }
-  .switch { min-height: 40px; }
-  #wedge { margin-top: 0; }
-  #true-size div { opacity: 0; }
-  #wedge:is(:hover, :focus-within) #true-size div { opacity: 1; }
-  #seen { display: none; }
-  #drawer h2 { font-size: 100px; }
-}
+@media (max-height: 760px) { :root { --desk: 286px; } #tabs { height: 64px; } .panel { inset: 64px 0 0; } .keys { margin-top: 6px; } .side, .side.right { padding-top: 14px; } #status { top: 10px; } }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after, ::view-transition-group(*) { transition: none !important; animation: none !important; }
-  .seeing .wave { opacity: .4; r: 4px; }
+  .seeing .wave { opacity: .6; r: 34px; }
 }
 </style>
-
-<svg id="stage" aria-hidden="true">
-  <defs>
-    <path id="arrow" d="M0 0V17L4 13.2L6.8 19.6L9.6 18.4L6.9 12.2H12.2Z"/>
-    <clipPath id="on-left"><path id="left-shape"/></clipPath>
-    <clipPath id="on-right"><path id="right-shape"/></clipPath>
-  </defs>
-  <path id="left" class="paint"/><path id="right" class="paint"/>
-  <g clip-path="url(#on-left)"><circle class="flood" data-on="left" r="0"/><path class="hill" data-on="left" fill-opacity=".05"/><path class="hill" data-on="left" fill-opacity=".07"/><g class="who paint" data-who="me" data-on="left"/><g class="who paint" data-who="guest" data-on="left"/></g>
-  <g clip-path="url(#on-right)"><circle class="flood" data-on="right" r="0"/><path class="hill" data-on="right" fill-opacity=".05"/><path class="hill" data-on="right" fill-opacity=".07"/><g class="who paint" data-who="me" data-on="right"/><g class="who paint" data-who="guest" data-on="right"/></g>
-  <path id="string"/>
-</svg>
-
-<main id="halves">
-  <section class="half" id="me" aria-label="Ovaj računar">
-    <div class="where">Ovaj računar <span id="ips"></span></div>
-    <input class="name" id="name" maxlength="24" spellcheck="false" autocomplete="off" aria-label="Tvoje ime" aria-describedby="me-now">
-    <p class="now" id="me-now"></p>
-    <div class="card">
-      <div>
-        <div class="top"><label for="my_ghost_color">Tvoja boja</label><input class="box w2" id="my_ghost_color" pattern="#[0-9a-fA-F]{6}" maxlength="7" spellcheck="false" required></div>
-        <div class="drops" data-pots="my_ghost_color"></div>
-      </div>
-      <div>
-        <div class="top"><label for="cursor_size">Tvoj miš na drugom računaru</label><div class="pixels"><input class="box w1" type="number" id="cursor_size" min="20" max="160" required>px</div></div>
-        <div id="wedge">
-          <div id="true-size" aria-hidden="true"><div><svg viewBox="0 0 40 40"><use href="#arrow" transform="translate(1 1) scale(1.7)" fill="var(--field)" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg><b></b></div></div>
-          <svg class="track" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 18L100 9V31L0 22Z" fill="var(--ink)"/></svg>
-          <input type="range" data-for="cursor_size" min="20" max="160" aria-label="Veličina tvog miša">
-        </div>
-      </div>
-      <div class="switches">
-        <label class="switch"><input type="checkbox" id="stay_in_games">Igra preko celog ekrana me drži ovde</label>
-        <label class="switch"><input type="checkbox" id="autostart">CrosShare se pali sa računarom</label>
-      </div>
-    </div>
-  </section>
-
-  <section class="half" id="guest" aria-label="Drugi računar">
-    <div class="where">Drugi računar</div>
-    <h1 class="name" id="guest-name"></h1>
-    <p class="now" id="guest-now"></p>
-    <div class="card">
-      <div>
-        <div class="top"><label for="cursor_color">Boja gosta</label><input class="box w2" id="cursor_color" pattern="#[0-9a-fA-F]{6}" maxlength="7" spellcheck="false" required></div>
-        <div class="drops" data-pots="cursor_color"></div>
-      </div>
-      <div id="seen" aria-hidden="true"><span>Tako ga vidiš ovde</span><div><svg viewBox="0 0 40 40"><use href="#arrow" transform="translate(1 1) scale(1.7)" fill="var(--field)" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg><b>Gost</b></div></div>
-      <div class="switches">
-        <label class="switch"><input type="checkbox" id="share_windows">Prozori prelaze na drugi računar</label>
-        <label class="switch"><input type="checkbox" id="show_names">Ime gosta pored njegovog miša</label>
-        <label class="switch"><input type="checkbox" id="discover">Računari se sami nalaze</label>
-      </div>
-    </div>
-  </section>
-</main>
-
-<button type="button" id="status" title="Podešavanja veze"><i></i><span role="status">Učitavam…</span></button>
-<div id="edge">
-  <div id="tip">Povuci ivicu: što jače, to se teže prelazi</div>
-  <button type="button" id="pull" class="big" role="slider" aria-label="Otpor ivice, u pikselima" aria-valuemin="0" aria-valuemax="400"><svg viewBox="0 0 124 124" aria-hidden="true"><defs><linearGradient id="both" x1="0" y1="1" x2="0" y2="0"><stop offset=".2" stop-color="var(--me)"/><stop offset=".8" stop-color="var(--guest)"/></linearGradient></defs><circle cx="62" cy="62" r="54"/><circle id="force" cx="62" cy="62" r="54" pathLength="1"/></svg><b>50</b><small>px otpora</small></button>
-  <button type="button" class="round" id="swap" aria-label="Zameni strane" title="Zameni strane"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h15l-4-4M20 16H5l4 4"/></svg></button>
-  <button type="button" class="round" id="pause" aria-label="Pauza, miševi ne prelaze" title="Pauza: miševi ne prelaze" aria-pressed="false"><svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><path class="stop" d="M6 5h4v14H6zM14 5h4v14h-4z"/><path class="go" d="M8 5l11 7-11 7z"/></svg></button>
+<body class="enter">
+<div id="stage">
+  <svg id="scene" aria-hidden="true">
+    <defs><clipPath id="on-right"><path id="right-shape"/></clipPath></defs>
+    <rect id="left" class="field" width="100%" height="100%"/><circle class="flood" data-on="left" r="0"/>
+    <path id="right" class="field"/><g clip-path="url(#on-right)"><circle class="flood" data-on="right" r="0"/></g>
+    <path id="string"/>
+    <g id="cargo" opacity="0"><rect width="168" height="106" rx="9" fill="#fff"/><path id="cargo-top" d="M0 9a9 9 0 0 1 9-9h150a9 9 0 0 1 9 9v13H0z"/><path d="M14 42h92M14 60h132M14 78h70" stroke="#c9c9c9" stroke-width="7" stroke-linecap="round"/><rect width="168" height="106" rx="9" fill="none" stroke="#141414" stroke-width="4"/></g>
+    <g class="mouse" id="mouse-guest"></g><g class="mouse" id="mouse-me"></g>
+  </svg>
+  <section class="side" id="side-me" aria-label="Ovaj računar"><div class="where">Ovaj računar</div><button type="button" class="name" id="my-name" title="Promeni svoje ime"></button><p class="now" id="me-now"></p><div class="keys" id="see-keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>A</kbd></div></section>
+  <section class="side right" id="side-guest" aria-label="Drugi računar"><div class="where">Drugi računar</div><div class="name" id="guest-name"></div><p class="now" id="guest-now"></p><div class="keys" id="home-keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Home</kbd></div></section>
+  <button type="button" id="status" title="Podešavanja veze"><i></i><span role="status">Učitavam…</span></button>
+  <div id="lane"><div><span></span><b></b></div></div>
 </div>
 
-<div id="shade"></div>
-<aside id="drawer" aria-label="Veza" inert>
-    <div>
-      <h2>Veza</h2>
-      <p>Računari se obično sami nađu. Adresu upiši samo ako vaša mreža to ne dozvoljava. Ključ mora biti isti na oba računara.</p>
-      <label class="amount">Fajlove odmah šalji do <input class="box w2" type="number" id="prefetch_mb" min="0" max="1000000" required style="text-align:center"> MB</label>
-    </div>
-    <form id="link" novalidate>
-      <div><label for="peer">IP adresa drugog računara</label><input class="box" id="peer" spellcheck="false" autocomplete="off" placeholder="samo čekaj vezu"></div>
-      <div><label for="port">Port</label><input class="box" type="number" id="port" min="1" max="65535" required></div>
-      <div class="wide">
-        <label for="key">Tajni ključ</label>
-        <div class="row"><input class="box" type="password" id="key" minlength="16" autocomplete="off" spellcheck="false" required><button type="button" class="plain" id="show">Prikaži</button></div>
-      </div>
-      <div class="wide row last"><button class="solid" id="connect" disabled>Poveži ponovo</button><button type="button" class="plain" id="undo" hidden>Vrati staro</button></div>
-    </form>
-</aside>
-
-<footer>
-  <div class="keys" id="see-keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>A</kbd><span>drži: „Vidi ovo“</span></div>
-  <div class="keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Home</kbd><span>svako kući</span></div>
-  <button type="button" class="plain more" id="open-link" aria-expanded="false" aria-controls="drawer">Veza</button>
-  <button type="button" class="solid" id="versions">Verzije</button>
-  <div class="clip">
-    <div id="news" role="status"><span></span><button type="button" class="solid" id="update">Pogledaj</button></div>
-    <div id="lane" aria-live="off"></div>
+<main id="desk">
+  <div id="tabs" role="tablist" aria-label="Podešavanja">
+    <button type="button" role="tab" data-tab="sada">Sada</button>
+    <button type="button" role="tab" data-tab="ti">Ti</button>
+    <button type="button" role="tab" data-tab="gost">Gost</button>
+    <button type="button" role="tab" data-tab="prelaz">Prelaz</button>
+    <button type="button" role="tab" data-tab="veza">Veza</button>
+    <button type="button" role="tab" data-tab="program">Program</button>
+    <button type="button" class="solid dark" id="versions">Verzije</button>
   </div>
-</footer>
+
+  <section class="panel" id="sada" role="tabpanel" aria-label="Sada">
+    <div><div class="label" style="margin-bottom:18px">Kašnjenje veze</div><div class="huge"><span id="delay">–</span><small>ms</small></div><p class="hint" id="delay-hint"></p></div>
+    <div><div class="label" style="margin-bottom:12px">Prozori preko ivice</div><div id="windows"></div><p class="hint" id="no-windows" style="margin-top:0">Uhvati prozor za naslov i gurni ga na drugi monitor. Dok je tamo, stoji i na ovom spisku.</p></div>
+    <div>
+      <button type="button" class="solid dark big" id="pause" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path class="stop" d="M6 5h4v14H6zM14 5h4v14h-4z"/><path class="go" d="M8 5l11 7-11 7z"/></svg><span>Pauza</span></button>
+      <button type="button" class="solid dark big" id="swap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h15l-4-4M20 16H5l4 4"/></svg>Zameni strane</button>
+    </div>
+  </section>
+
+  <section class="panel" id="ti" role="tabpanel" aria-label="Ti">
+    <div><div class="top"><label for="name">Tvoje ime</label></div><input class="box" id="name" maxlength="24" spellcheck="false" autocomplete="off"><p class="hint">Piše pored tvog miša na drugom računaru.</p></div>
+    <div><div class="top"><label for="my_ghost_color">Tvoja boja</label><input class="box small" style="width:96px" id="my_ghost_color" pattern="#[0-9a-fA-F]{6}" maxlength="7" spellcheck="false" required></div><div class="drops" data-pots="my_ghost_color"></div></div>
+    <div><div class="top"><label for="cursor_size">Veličina tvog miša</label><div class="unit"><input class="box small" style="width:58px" type="number" id="cursor_size" min="20" max="160" required>px</div></div><div class="slide" style="--fill:var(--me)"><input type="range" data-for="cursor_size" min="20" max="160" aria-label="Veličina tvog miša"></div><p class="hint" id="true-size"></p></div>
+  </section>
+
+  <section class="panel" id="gost" role="tabpanel" aria-label="Gost">
+    <div><div class="top"><label for="cursor_color">Boja gosta</label><input class="box small" style="width:96px" id="cursor_color" pattern="#[0-9a-fA-F]{6}" maxlength="7" spellcheck="false" required></div><div class="drops" data-pots="cursor_color"></div></div>
+    <div class="wide"><div class="top"><span class="label">Na ovom ekranu</span></div><label class="switch"><input type="checkbox" id="show_names">Prikaži ime gosta pored njegovog miša</label><p class="hint">Ime i veličinu svog miša gost bira na svom računaru.</p></div>
+  </section>
+
+  <section class="panel" id="prelaz" style="grid-template-columns:1fr 1.3fr 1fr" role="tabpanel" aria-label="Prelaz">
+    <div><div class="top"><label for="edge_push_px">Otpor ivice</label><div class="unit"><input class="box small" style="width:58px" type="number" id="edge_push_px" min="0" max="5000" required>px</div></div><div class="slide" style="--fill:linear-gradient(90deg,var(--me),var(--guest))"><input type="range" data-for="edge_push_px" min="0" max="400" step="5" aria-label="Otpor ivice"></div><p class="hint">Koliko treba gurnuti miš preko ivice da pređe na drugi monitor.</p></div>
+    <div><div class="top"><span class="label">Šta prelazi</span></div><label class="switch"><input type="checkbox" id="share_windows">Prozori mogu da pređu</label><label class="switch"><input type="checkbox" id="stay_in_games">Igra preko celog ekrana me zadržava</label></div>
+    <div><div class="top"><label for="prefetch_mb">Fajlove šalji odmah do</label><div class="unit"><input class="box small" style="width:84px" type="number" id="prefetch_mb" min="0" max="1000000" required>MB</div></div><p class="hint" style="margin-top:0">Veći kreću tek kad ih pastuješ ili spustiš, da ne zauzimaju vezu bez potrebe.</p></div>
+  </section>
+
+  <section class="panel" id="veza" role="tabpanel" aria-label="Veza">
+    <form id="link" novalidate>
+      <div><label for="peer">IP adresa drugog računara</label><input class="box" id="peer" spellcheck="false" autocomplete="off"></div>
+      <div><label for="port">Port</label><input class="box" type="number" id="port" min="1" max="65535" required></div>
+      <div><label for="key">Tajni ključ, isti na oba računara</label><div class="key"><input class="box" type="password" id="key" minlength="16" autocomplete="off" spellcheck="false" required><button type="button" class="solid dark" id="show">Prikaži</button></div></div>
+      <div class="last"><button type="button" class="solid dark" id="undo" hidden>Vrati staro</button><button class="solid" id="connect" disabled>Poveži ponovo</button></div>
+    </form>
+    <label class="switch wide" style="margin-top:20px"><input type="checkbox" id="discover">Računari se sami nalaze u mreži</label>
+  </section>
+
+  <section class="panel" id="program" role="tabpanel" aria-label="Program">
+    <div class="wide">
+      <label class="switch"><input type="checkbox" id="autostart">CrosShare se pali sa računarom</label>
+      <label class="switch"><input type="checkbox" id="online_updates">Traži nove verzije na GitHub-u, i kad drugi računar ne radi</label>
+      <label class="switch"><input type="checkbox" id="auto_update">Ažuriraj sam kad niko ne koristi računar</label>
+    </div>
+    <div><div class="label" style="margin-bottom:18px">Tvoja verzija</div><div class="huge" id="mine">–</div><button type="button" class="solid dark" id="search" style="margin-top:18px">Proveri ima li nove</button></div>
+  </section>
+</main>
 <div id="say" role="alert"></div>
 
 <script>
@@ -357,68 +263,62 @@ const $ = id => document.getElementById(id)
 const all = q => document.querySelectorAll(q)
 const token = location.hash.slice(1)
 const ask = (path, body) => fetch(path, { method: body ? 'POST' : 'GET', headers: { 'X-Token': token }, body: body && JSON.stringify(body) })
-const root = document.documentElement
+const root = document.documentElement, body = document.body
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
 
-let saved, ended = false
-let now = { connected: false, guest: '', me: [.5, .5], them: [.5, .5], see: [false, false], files: [] }
+let saved, version = '', ended = false, tab = 'sada', since = 0
+let now = { connected: false, guest: '', me: [.5, .5], them: [.5, .5], see: [false, false], files: [], windows: [] }
 
-// Each person is an arrow in both halves, with circles for "look here".
-for (const g of all('.who')) g.innerHTML = '<circle class="wave"/><circle class="wave"/><use href="#arrow"/>'
+const swapped = () => saved?.peer_side === 'left'
+const homeOf = who => (who === 'me') === !swapped() ? 0 : 1 // 0 is the left half
+const guestName = () => now.connected ? now.guest || 'Gost' : 'Gost'
+const myName = () => $('name').value.trim() || $('name').placeholder
+function text(e, t) { if (e.textContent !== t) { e.textContent = t; return true } }
 
-// ---- painting ----
+// ---- colours ----
 
 const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16))
 const ink = c => { const [r, g, b] = rgb(c); return .299 * r + .587 * g + .114 * b > 118 ? '#141414' : '#ffffff' }
 const mix = (a, b, part) => { const x = rgb(a), y = rgb(b); return '#' + x.map((v, i) => Math.round(v * part + y[i] * (1 - part)).toString(16).padStart(2, '0')).join('') }
-const swapped = () => saved?.peer_side === 'left'
-const sideOf = who => (who === 'me') === !swapped() ? 'left' : 'right'
+const field = { me: '#2f9bff', guest: '#ff5a1f' }
 
 // paint gives everything its colour. One half can be left out, while its new
 // colour is still running over it.
 function paint(except) {
   if (!saved) return
-  const me = saved.my_ghost_color.toLowerCase()
+  field.me = saved.my_ghost_color.toLowerCase()
   // Until the other computer is there, its half has almost no colour.
-  const guest = now.connected ? saved.cursor_color.toLowerCase() : mix(saved.cursor_color.toLowerCase(), '#9a9da3', .16)
-  const field = { me, guest }
+  field.guest = now.connected ? saved.cursor_color.toLowerCase() : mix(saved.cursor_color.toLowerCase(), '#9a9da3', .16)
   for (const who in field) {
     root.style.setProperty('--' + who, field[who])
     root.style.setProperty('--ink-' + who, ink(field[who]))
-    root.style.setProperty('--lift-' + who, ink(field[who]) === '#ffffff' ? '#000' : '#fff')
-    for (const e of all(`.hill[data-on=${sideOf(who)}]`)) e.style.fill = ink(field[who])
-    if (who !== except) $(sideOf(who)).style.fill = field[who]
+    $('side-' + who).classList.toggle('right', homeOf(who) === 1)
+    if (who !== except) $(homeOf(who) ? 'right' : 'left').style.fill = field[who]
   }
-  for (const u of all('.who')) {
-    const under = u.dataset.on === sideOf('me') ? 'me' : 'guest', who = u.dataset.who
-    u.style.fill = under === who ? mix(ink(field[who]), field[who], .13) : (ink(field[who]) === ink(field[under]) ? field[who] : mix(field[who], field[under], .4))
-    u.style.stroke = u.style.fill
-    u.style.color = ink(field[under])
-  }
-  document.body.classList.toggle('swapped', swapped())
+  $('cargo-top').style.fill = field.me
+  body.classList.toggle('swapped', swapped())
   all('[data-pots]').forEach(mark)
+  for (const who in people) people[who].on = null
+  wake()
 }
 
-// flood lets a colour run over its half from the place where it was chosen.
-function flood(who, from) {
+// flood lets a new colour run over its half, from the middle of its mouse.
+function flood(who) {
   if (calm.matches || who === 'guest' && !now.connected) return paint()
-  const side = sideOf(who), c = document.querySelector(`.flood[data-on=${side}]`), b = from.getBoundingClientRect()
-  const x = b.left + b.width / 2, y = b.top + b.height / 2 + scrollY
-  document.body.classList.add('flooding')
+  const side = homeOf(who) ? 'right' : 'left', c = document.querySelector(`.flood[data-on=${side}]`)
+  body.classList.add('flooding')
   paint(who)
-  c.setAttribute('cx', x)
-  c.setAttribute('cy', y)
-  c.style.fill = saved[who === 'me' ? 'my_ghost_color' : 'cursor_color']
+  c.setAttribute('cx', view.w * (homeOf(who) ? .75 : .25))
+  c.setAttribute('cy', view.h)
+  c.style.fill = field[who]
   c.getAnimations().forEach(a => a.cancel())
-  const run = c.animate([{ r: '10px' }, { r: Math.hypot(innerWidth * .6, innerHeight) + 'px' }], { duration: 620, easing: 'cubic-bezier(.4, 0, .3, 1)', fill: 'forwards' })
+  const run = c.animate([{ r: '0px' }, { r: Math.hypot(view.w * .3, view.h) + 'px' }], { duration: 560, easing: 'cubic-bezier(.3, 0, .3, 1)', fill: 'forwards' })
   run.onfinish = () => {
     $(side).style.fill = c.style.fill
-    requestAnimationFrame(() => { run.cancel(); document.body.classList.remove('flooding'); paint() })
+    requestAnimationFrame(() => { run.cancel(); body.classList.remove('flooding') })
   }
-  pluck(y / document.body.scrollHeight, side === 'left' ? 12 : -12)
+  pluck(.8, homeOf(who) ? -8 : 8)
 }
-
-// ---- drops of colour ----
 
 const pots = ['#2f9bff', '#ff5a1f', '#ffc400', '#1fc77e', '#ff5fa8', '#8a5bff', '#f3efe6']
 for (const row of all('[data-pots]')) {
@@ -429,13 +329,12 @@ for (const row of all('[data-pots]')) {
     b.className = 'drop'
     b.dataset.color = c
     b.style.setProperty('--drop', c)
-    b.style.setProperty('--on', ink(c))
     b.setAttribute('aria-label', 'Boja ' + c)
     b.onclick = () => {
       if (!saved || ended || saved[id].toLowerCase() === c) return
       saved[id] = c
       show(id)
-      flood(who, b)
+      flood(who)
       later()
     }
     row.append(b)
@@ -453,149 +352,299 @@ function mark(row) {
     b.setAttribute('aria-pressed', on)
     known ||= on
   }
-  any.style.setProperty('--drop', known ? 'transparent' : v)
-  any.style.setProperty('--on', known ? 'var(--ink)' : ink(v))
+  any.style.setProperty('--drop', known ? '#2b2b2b' : v)
+  any.style.setProperty('--on', known ? '#fff' : ink(v))
 }
 
 // ---- the string between the halves ----
 
-const N = 56, bend = new Float32Array(N), speed = new Float32Array(N)
-let pull = null // { at, x } while somebody holds the string
-const people = { me: { x: 0, y: 0 }, guest: { x: 0, y: 0 } }
-let running = false
+const N = 40, bend = new Float32Array(N), speed = new Float32Array(N)
+const LOOSE = 40 // it never swings further than this, so it stays between the names
+let pull = null // { at, x } while a mouse leans on it
+const view = { w: 1, h: 1, mid: 1, top: 0, foot: 1 } // the mice live between top and foot
 
-function wake() { if (!running) { running = true; requestAnimationFrame(frame) } }
-
-function pluck(y, force) {
+function pluck(at, force) {
   if (calm.matches || now.paused || now.farPaused) return
-  const c = y * (N - 1)
-  for (let i = 1; i < N - 1; i++) speed[i] += force * Math.exp(-((i - c) ** 2) / 14)
+  for (let i = 1; i < N - 1; i++) speed[i] += force * Math.exp(-((i - at * (N - 1)) ** 2) / 9)
   wake()
 }
 
-function goal(who) {
-  const away = who === 'me' ? now.away : !now.present
-  const home = (who === 'me') === !swapped() ? 0 : 1
-  // "away" for me means the other half; the guest is at home when not present.
-  const half = who === 'me' ? (away ? 1 - home : home) : (away ? home : 1 - home)
-  // Nobody tells us where the guest is while they are at home.
-  const [x, y] = who === 'me' ? now.me : now.present ? now.them : [.6, .5]
-  return { x: (half + .1 + x * .56) * innerWidth / 2, y: (.08 + y * .5) * innerHeight }
-}
-
-// hills lie at the foot of both halves. They only depend on the window's size.
-function hills() {
-  const w = innerWidth, h = document.body.scrollHeight
-  all('.hill').forEach((e, i) => {
-    const low = i % 2, y = h * (low ? .72 : .5), a = h * (low ? .06 : .09), from = i < 2 ? 0 : w / 2
-    let d = `M${from - 260} ${h}` // the string may bend far to the side
-    for (let x = -260; x <= w / 2 + 260; x += 20) d += `L${from + x} ${(y + a * Math.sin(x / w * 7 + i * 2.1) + a * .4 * Math.sin(x / w * 17 + i)).toFixed(1)}`
-    e.setAttribute('d', d + `V${h}Z`)
-  })
-}
-
-function frame() {
-  const w = innerWidth, h = document.body.scrollHeight, mid = document.body.clientWidth / 2
-  let energy = 0
+function swing() {
   if (pull) {
     for (let i = 0; i < N; i++) {
       const d = i / (N - 1) - pull.at
-      bend[i] = pull.x * Math.exp(-d * d * 26) * Math.min(1, i / 4, (N - 1 - i) / 4)
+      bend[i] = pull.x * Math.exp(-d * d * 40) * Math.min(1, i / 4, (N - 1 - i) / 3)
       speed[i] = 0
     }
-  } else {
-    for (let turn = 0; turn < 3; turn++) {
-      for (let i = 1; i < N - 1; i++) speed[i] = (speed[i] + .22 * (bend[i - 1] + bend[i + 1] - 2 * bend[i]) - .006 * bend[i]) * .968
-      for (let i = 1; i < N - 1; i++) { bend[i] += speed[i]; energy += Math.abs(speed[i]) + Math.abs(bend[i]) * .05 }
+    return 9
+  }
+  let energy = 0
+  for (let turn = 0; turn < 2; turn++) {
+    for (let i = 1; i < N - 1; i++) speed[i] = (speed[i] + .24 * (bend[i - 1] + bend[i + 1] - 2 * bend[i]) - .012 * bend[i]) * .955
+    for (let i = 1; i < N - 1; i++) {
+      bend[i] += speed[i]
+      if (Math.abs(bend[i]) > LOOSE) speed[i] *= .6 // coming back from a pull
+      energy += Math.abs(speed[i]) + Math.abs(bend[i]) * .05
     }
   }
-  let line = `M${mid} 0`
+  return energy
+}
+
+function drawString() {
+  const { h, mid, w } = view
+  let line = `M${mid} -4`
   for (let i = 1; i < N; i++) {
-    const y = i / (N - 1) * h, y0 = (i - 1) / (N - 1) * h
+    const y0 = (i - 1) / (N - 1) * h, y = i / (N - 1) * h
     line += `Q${(mid + bend[i - 1]).toFixed(1)} ${y0.toFixed(1)} ${(mid + (bend[i - 1] + bend[i]) / 2).toFixed(1)} ${((y0 + y) / 2).toFixed(1)}`
   }
-  line += `L${mid} ${h}`
+  line += `L${mid} ${h + 4}`
   $('string').setAttribute('d', line)
-  for (const [side, x] of [['left', -10], ['right', w + 10]]) {
-    const d = `${line}H${x}V0Z`
-    $(side).setAttribute('d', d)
-    $(side + '-shape').setAttribute('d', d)
+  $('right').setAttribute('d', line + `H${w + 9}V-4Z`)
+  $('right-shape').setAttribute('d', line + `H${w + 9}V-4Z`)
+}
+
+// ---- the two mice ----
+
+const pen = document.createElement('canvas').getContext('2d')
+const people = { me: {}, guest: {} }
+for (const who in people) {
+  const g = $('mouse-' + who)
+  g.innerHTML = '<circle class="wave"/><circle class="wave"/><path d="M0 0V17L4 13.2L6.8 19.6L9.6 18.4L6.9 12.2H12.2Z"/><g class="tag"><rect y="1" height="23" rx="11.5"/><text x="10" y="17"/></g>'
+  const [w1, w2, arrow, tag] = g.children
+  Object.assign(people[who], { g, waves: [w1, w2], arrow, tag, x: 0, y: 0, size: 90, label: 0, light: 1, on: null })
+}
+function label(who, name) {
+  const p = people[who], t = p.tag.lastChild
+  if (!text(t, name)) return
+  pen.font = '600 14px "Segoe UI"'
+  p.wide = pen.measureText(name).width + 20
+  p.tag.firstChild.setAttribute('width', p.wide)
+}
+
+// spot turns a place on a monitor, from 0 to 1 both ways, into one on the stage.
+const tall = size => size * .8 + Math.max(14, size * .35) * 1.72 // with the name below
+function spot(half, u, v, size, wide = 0) {
+  const from = half ? view.mid + 64 : 40, to = (half ? view.w - 40 : view.mid - 64) - Math.max(size * .55, size * .5 + wide)
+  return { x: from + u * Math.max(to - from, 0), y: view.top + v * Math.max(view.foot - view.top - (wide ? tall(size) : size * .86), 0) }
+}
+const tagWide = (who, size) => people[who].wide * Math.max(14, size * .35) / 14
+const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t) }
+const walk = (a, b, t) => ({ x: a.x + (b.x - a.x) * smooth(t), y: a.y + (b.y - a.y) * smooth(t) })
+
+// Each act says where the mice should be, t seconds after it began. They walk
+// there by themselves, so one act flows into the next.
+const acts = {
+  // What is really going on.
+  sada() {
+    const place = (who, away, at) => {
+      const half = away ? 1 - homeOf(who) : homeOf(who)
+      return { ...spot(half, at[0], at[1], 90), size: 90, label: away ? 1 : 0, letters: 18 }
+    }
+    return {
+      me: { ...place('me', now.away, now.me), see: now.see?.[0] },
+      // Nobody tells us where the guest is while they are at home.
+      guest: { ...place('guest', now.present, now.present ? now.them : [.12, .5]), see: now.see?.[1], light: now.connected ? 1 : .35 },
+    }
+  },
+  // My mouse over there, as large as it really is.
+  ti(t) {
+    const real = saved.cursor_size / devicePixelRatio, there = 1 - homeOf('me')
+    const size = real * Math.min(1, (view.foot - view.top) / tall(real), (view.mid - 110) / (real * .5 + tagWide('me', real)))
+    text($('true-size'), size < real ? 'Na slici gore je umanjen, jer je prozor mali.' : 'Na slici gore je u pravoj veličini.')
+    return {
+      me: { ...spot(there, .5 + .3 * Math.sin(t * .7), .5 + .3 * Math.sin(t * 1.1), size, tagWide('me', size)), size, label: 1 },
+      guest: { light: 0 },
+    }
+  },
+  gost(t) {
+    const size = 40 / devicePixelRatio, here = homeOf('me')
+    return {
+      me: { light: 0 },
+      guest: { ...spot(here, .5 + .3 * Math.sin(t * .7), .5 + .3 * Math.sin(t * 1.1), size, tagWide('guest', size)), size, label: saved.show_names ? 1 : 0 },
+    }
+  },
+  // Walk to the edge, lean on it as hard as it is set, go through, come back.
+  // Every other time a window comes along, if windows may.
+  prelaz(t) {
+    const v = saved.edge_push_px, size = 90, come = 1, stay = 1.2, press = v ? .3 + Math.min(v, 400) / 400 * 1.5 : 0
+    const deep = v ? 12 + Math.min(v, 400) / 400 * 118 : 0, leg = come + press + stay
+    if (calm.matches) t = come + press * .9
+    const trip = Math.floor(t / leg), u = t - trip * leg
+    const from = trip % 2 ? 1 - homeOf('me') : homeOf('me'), dir = from ? -1 : 1
+    const start = spot(from, from ? .75 : .25, .45, size), end = spot(1 - from, from ? .25 : .75, .45, size), edge = { x: view.mid - (dir < 0 ? 0 : 6), y: start.y }
+    let at, lean = null
+    if (u < come) at = walk(start, edge, u / come)
+    else if (u < come + press) lean = at = { x: edge.x + dir * deep * smooth((u - come) / press), y: start.y }
+    else at = walk({ x: edge.x + dir * deep, y: start.y }, end, (u - come - press) / .5)
+    const p = people.me
+    pull = lean && (p.x - view.mid) * dir > 0 ? { at: (p.y + 8) / view.h, x: p.x - view.mid + dir * 4 } : null
+    return { me: { ...at, size, quick: 1, cargo: saved.share_windows && trip % 4 > 1 }, guest: { light: 0 } }
+  },
+  // They call each other; when they hear each other, the calls get through.
+  veza(t) {
+    const a = homeOf('me'), size = 76
+    const stand = half => spot(half, .5, .5, size)
+    return {
+      me: { ...stand(a), size, see: now.connected ? t % 2.4 < 1.1 : t % 2.4 < 1.2 },
+      guest: { ...stand(1 - a), size, see: now.connected && t % 2.4 >= 1.2, light: now.connected ? 1 : .35 },
+    }
+  },
+  // The two shortcuts: circles first, then a walk over and the way home.
+  program(t) {
+    const u = calm.matches ? 1 : t % 7.4, size = 64, a = homeOf('me')
+    const here = spot(a, .85, 1, size), there = spot(1 - a, .85, 1, size) // beside the keys and below them
+    keys($('see-keys'), u > .7 && u < 2.8 || now.see?.[0])
+    keys($('home-keys'), u > 5.2 && u < 5.8)
+    return {
+      me: { ...(u < 3.4 ? here : u < 5.4 ? walk(here, there, (u - 3.4) / 1) : walk(there, here, (u - 5.4) / .6)), size, quick: 1, see: u > .8 && u < 2.8 || now.see?.[0] },
+      guest: { light: 0 },
+    }
+  },
+}
+function keys(e, on) { e.classList.toggle('down', !!on) }
+
+let running = false, awake = 0, last = 0, cargo = 0
+function wake() { if (!running && saved) { running = true; last = 0; requestAnimationFrame(frame) } }
+
+function frame(t) {
+  const step = last ? Math.min((t - last) / 16.7, 4) : 1
+  last = t
+  const plan = acts[tab]((t - since) / 1000)
+  if (tab !== 'prelaz') pull = null
+  let moving = swing()
+  drawString()
+  for (const who of ['guest', 'me']) {
+    const p = people[who], g = plan[who], ease = k => calm.matches || p.x === 0 ? 1 : 1 - (1 - k) ** step
+    const before = p.x
+    if (g.x !== undefined) {
+      const k = ease(g.quick ? .32 : .15)
+      if (p.light < .02) { p.x = g.x; p.y = g.y; p.size = g.size } // it was not there, so it does not come from anywhere
+      p.x += (g.x - p.x) * k
+      p.y += (g.y - p.y) * k
+      p.size += (g.size - p.size) * k
+      moving += Math.abs(g.x - p.x) + Math.abs(g.y - p.y) + Math.abs(g.size - p.size)
+    }
+    const light = g.light ?? 1
+    p.light += (light - p.light) * ease(.2)
+    p.label += ((g.label || 0) - p.label) * ease(.22)
+    moving += Math.abs(light - p.light) * 9 + Math.abs((g.label || 0) - p.label) * 9
+    if (tab !== 'prelaz' && before && (before - view.mid) * (p.x - view.mid) < 0) pluck(p.y / view.h, Math.max(-9, Math.min(9, (p.x - before) * .3)))
+    put(who, p, g)
   }
-  let moving = 0
-  const scale = Math.min(w / 2, h) / 26
-  for (const who in people) {
-    const p = people[who], g = goal(who), ease = calm.matches || !p.x ? 1 : .14
-    p.x += (g.x - p.x) * ease
-    p.y += (g.y - p.y) * ease
-    moving += Math.abs(g.x - p.x) + Math.abs(g.y - p.y)
-    for (const u of all(`.who[data-who=${who}]`)) u.setAttribute('transform', `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) scale(${scale.toFixed(2)})`)
-  }
-  if (pull || energy > 1.5 || moving > .5) requestAnimationFrame(frame)
+  const c = $('cargo'), holds = plan.me.cargo ? 1 : 0
+  cargo = calm.matches || Math.abs(holds - cargo) < .02 ? holds : cargo + (holds - cargo) * .2
+  moving += Math.abs(holds - cargo) * 60
+  c.setAttribute('opacity', cargo.toFixed(2))
+  if (cargo) c.setAttribute('transform', `translate(${(people.me.x - 84).toFixed(1)} ${(people.me.y - 11).toFixed(1)})`)
+  // An act goes on while somebody watches; what is real moves only when it does.
+  if (moving > 1 || tab !== 'sada' && !calm.matches && t < awake) requestAnimationFrame(frame)
   else running = false
 }
-addEventListener('resize', () => { fit(); hills(); wake() })
+
+function put(who, p, g) {
+  p.g.setAttribute('transform', `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`)
+  p.g.style.opacity = p.light.toFixed(2)
+  const k = p.size / 40 * 1.7
+  p.arrow.setAttribute('transform', `scale(${k.toFixed(3)})`)
+  p.arrow.setAttribute('stroke-width', (3.2 / 1.7).toFixed(2))
+  p.arrow.setAttribute('paint-order', 'stroke')
+  const letters = g.letters || Math.max(14, p.size * .35)
+  p.tag.setAttribute('transform', `translate(${(p.size * .5).toFixed(1)} ${(p.size * .8).toFixed(1)}) scale(${(letters / 14 * p.label).toFixed(3)})`)
+  p.g.classList.toggle('seeing', !!g.see)
+  // At home a mouse is a darker shade of its ground. Away it looks as it does on
+  // the real screen.
+  const on = p.x + p.size * .2 > view.mid ? 1 : 0
+  if (on === p.on) return
+  p.on = on
+  const home = on === homeOf(who), own = who === 'guest' && !now.connected ? saved.cursor_color : field[who]
+  p.arrow.style.fill = home ? mix(ink(field[who]), field[who], .84) : own
+  p.arrow.style.stroke = home ? 'transparent' : '#fff'
+  p.tag.firstChild.style.fill = own
+  p.tag.lastChild.style.fill = ink(own)
+  const ring = home ? ink(field[who]) : own === field[who === 'me' ? 'guest' : 'me'] ? '#fff' : own
+  for (const w of p.waves) w.style.stroke = ring
+}
+
+function measure() {
+  const s = $('stage')
+  view.w = s.clientWidth
+  view.h = s.clientHeight
+  view.mid = view.w / 2
+  fit()
+  const words = (tab === 'program' ? $('see-keys') : $('me-now')).getBoundingClientRect()
+  view.top = words.bottom + 16
+  view.foot = view.h - (now.files?.length ? 66 : 22) // files have a row of their own
+}
+addEventListener('resize', () => { measure(); wake() })
 
 // The mouse plays the string when it goes across.
 let lastX = null
-addEventListener('pointermove', e => {
-  const mid = innerWidth / 2
-  if (lastX !== null && !pull && (lastX - mid) * (e.clientX - mid) < 0) pluck(e.clientY / innerHeight, Math.max(-16, Math.min(16, (e.clientX - lastX) * .25)))
+$('stage').addEventListener('pointermove', e => {
+  if (lastX !== null && tab !== 'prelaz' && (lastX - view.mid) * (e.clientX - view.mid) < 0) pluck(e.clientY / view.h, Math.max(-9, Math.min(9, (e.clientX - lastX) * .25)))
   lastX = e.clientX
 })
+for (const w of ['pointermove', 'keydown', 'focus']) addEventListener(w, () => { awake = performance.now() + 40_000; if (tab !== 'sada') wake() }, { passive: true })
 
-// ---- resistance: how far the string is pulled ----
+// ---- the subjects ----
 
-const FAR = 230 // pixels for the strongest setting of the handle
-function setPush(v) {
-  saved.edge_push_px = v
-  showPush()
-  later()
-}
-function showPush() {
-  const v = saved.edge_push_px
-  $('pull').querySelector('b').textContent = v
-  $('force').style.setProperty('--part', Math.min(v / 400, 1))
-  $('force').style.visibility = v ? '' : 'hidden'
-  $('pull').setAttribute('aria-valuenow', v)
-}
-$('pull').addEventListener('pointerdown', e => {
-  if (!saved || e.button) return
-  const x0 = e.clientX, b = $('pull').getBoundingClientRect(), at = (b.top + b.height / 2) / innerHeight
-  $('pull').setPointerCapture(e.pointerId)
-  let moved = false
-  const move = e => {
-    const x = Math.max(-FAR, Math.min(FAR, e.clientX - x0))
-    if (!moved && Math.abs(x) < 6) return
-    moved = true
-    pull = { at, x }
-    $('edge').classList.add('pulling')
-    $('pull').style.transform = `translateX(${x}px)`
-    setPush(Math.round(Math.abs(x) / FAR * 80) * 5)
-    wake()
+const tabs = [...all('[role=tab]')]
+function choose(name, quiet) {
+  if (ended) return
+  const from = tabs.findIndex(b => b.dataset.tab === tab), to = tabs.findIndex(b => b.dataset.tab === name)
+  $('desk').style.setProperty('--from', to < from ? -1 : 1)
+  tab = name
+  since = performance.now()
+  awake = since + 40_000
+  for (const b of tabs) {
+    const on = b.dataset.tab === name
+    b.setAttribute('aria-selected', on)
+    b.tabIndex = on ? 0 : -1
+    $(b.dataset.tab).classList.toggle('on', on)
+    $(b.dataset.tab).inert = !on
   }
-  const up = () => {
-    $('pull').removeEventListener('pointermove', move)
-    $('pull').style.transform = ''
-    $('edge').classList.remove('pulling')
-    if (calm.matches) bend.fill(0)
-    pull = null
-    wake()
+  body.classList.toggle('program', name === 'program')
+  keys($('see-keys'), false)
+  keys($('home-keys'), false)
+  measure()
+  captions()
+  if (!quiet) pluck(.75, to < from ? -5 : 5)
+  wake()
+}
+for (const b of tabs) b.onclick = () => choose(b.dataset.tab)
+$('tabs').addEventListener('keydown', e => {
+  const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key], i = tabs.indexOf(document.activeElement)
+  if (!by || i < 0) return
+  const b = tabs[(i + by + tabs.length) % tabs.length]
+  choose(b.dataset.tab)
+  b.focus()
+})
+$('my-name').onclick = () => { choose('ti'); $('name').focus(); $('name').select() }
+$('status').onclick = () => choose('veza')
+
+// Under each name stands what the stage is showing.
+let ips = ''
+function captions() {
+  if (!saved) return
+  const v = saved.edge_push_px, g = guestName(), news = now.update || {}
+  const [mine, theirs] = {
+    sada: () => [now.away ? 'Sada si na drugom računaru' : 'Ovde si, za svojim računarom',
+      !now.connected ? 'Pokreni CrosShare i tamo' : now.present ? 'Sada je na tvom računaru' : news.state === 'older' ? 'Kod kuće je, sa starijom verzijom' : 'Kod kuće je'],
+    ti: () => ['Izgledaš drugačije kad pređeš', 'Ovako te vide ovde'],
+    gost: () => [`Ovako vidiš gosta`, 'Boju mu biraš ti'],
+    prelaz: () => [v ? `Gurneš ivicu ${v} px…` : 'Dodirneš ivicu…', '…i miš je ovde'],
+    veza: () => [ips, now.connected ? 'Čujete se' : 'Još se ne javlja'],
+    program: () => ['Drži, i svi vide gde pokazuješ', 'Svako na svoj računar'],
+  }[tab]()
+  for (const [e, t] of [[$('me-now'), mine], [$('guest-now'), theirs]]) {
+    const old = e.textContent
+    if (text(e, t) && !calm.matches && old.replace(/\d+/, '') !== t.replace(/\d+/, '')) e.animate([{ opacity: 0, transform: 'translateY(8px)' }, {}], { duration: 260, easing: 'ease-out' })
   }
-  $('pull').addEventListener('pointermove', move)
-  $('pull').addEventListener('lostpointercapture', up, { once: true })
-})
-$('pull').addEventListener('keydown', e => {
-  const step = { ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5, PageUp: 50, PageDown: -50 }[e.key]
-  if (!step || !saved) return
-  e.preventDefault()
-  setPush(Math.max(0, Math.min(400, saved.edge_push_px + step)))
-  pluck(.45, step / 3)
-})
+}
 
 // ---- settings ----
 
 // These work at once and save themselves.
-const light = ['name', 'cursor_size', 'my_ghost_color', 'stay_in_games', 'share_windows', 'cursor_color', 'show_names', 'discover', 'prefetch_mb']
+const light = ['name', 'cursor_size', 'my_ghost_color', 'stay_in_games', 'share_windows', 'cursor_color', 'show_names', 'discover', 'prefetch_mb', 'edge_push_px', 'auto_update', 'online_updates']
 // These need a new connection, so they wait for the button.
 const heavy = ['peer', 'port', 'key']
 const value = e => e.type === 'checkbox' ? e.checked : e.type === 'number' ? e.valueAsNumber : e.value.trim()
@@ -607,19 +656,18 @@ async function save(more) {
   clearTimeout(timer)
   // Only what this window changes: the program may learn a new address meanwhile.
   const c = { ...more }
-  for (const k of [...light, 'edge_push_px', 'peer_side']) c[k] = saved[k]
+  for (const k of [...light, 'peer_side']) c[k] = saved[k]
   let a, ok = false
   try {
     const r = await ask('/save', c)
     a = await r.json()
     ok = r.ok
   } catch { a = { error: 'program ne odgovara' } }
-  if (!ok) { say('Nije sačuvano: ' + a.error); return false }
+  if (!ok) { if (!ended) say('Nije sačuvano: ' + a.error); return }
   if (a.restart) {
     end('Povezujem se ponovo. Prozor će se sam otvoriti.')
     setTimeout(() => close(), 1500)
   }
-  return true
 }
 
 function show(id) {
@@ -627,20 +675,14 @@ function show(id) {
   if (e.type === 'checkbox') e.checked = v
   else if (document.activeElement !== e) e.value = v
   const twin = document.querySelector(`[data-for=${id}]`)
-  if (twin) twin.value = typeof v === 'string' ? v.toLowerCase() : v
-  if (id === 'show_names') $('seen').classList.toggle('nameless', !v)
-  if (id === 'discover') $('peer').placeholder = v ? 'program ga traži sam' : 'samo čekaj vezu'
-  if (id === 'cursor_size') {
-    const s = $('true-size').firstElementChild, size = v / devicePixelRatio // in real pixels, as the program draws it
-    s.style.width = s.style.height = size + 'px'
-    // The name hangs on the mouse exactly as in overlay.go.
-    const letters = Math.max(14, v * .35) / devicePixelRatio
-    s.lastElementChild.style.fontSize = letters + 'px'
-    s.lastElementChild.style.padding = `0 ${letters * .66}px 2px`
-    s.style.marginBottom = Math.max(0, size * .8 + letters * 1.33 + 6 - size) + 'px'
-    s.style.left = `calc(${(v - 20) / 140} * (100% - ${Math.max(32, size)}px))`
-    $('true-size').classList.toggle('large', size > 48)
+  if (twin) {
+    twin.value = typeof v === 'string' ? v.toLowerCase() : v
+    if (twin.type === 'range') twin.parentNode.style.setProperty('--part', Math.min(1, (v - twin.min) / (twin.max - twin.min)).toFixed(3))
   }
+  if (id === 'discover') $('peer').placeholder = v ? 'program ga traži sam' : 'samo čekaj vezu'
+  if (id === 'name') { label('me', myName()); fit() }
+  if (id === 'edge_push_px') captions()
+  wake()
 }
 
 for (const id of light) {
@@ -648,11 +690,10 @@ for (const id of light) {
     const t = e.target
     // A hex code pasted without # is still a hex code.
     if (id.endsWith('color') && /^[0-9a-f]{6}$/i.test(t.value.trim())) t.value = '#' + t.value.trim()
-    if (id === 'name') fit()
     if (!t.checkValidity()) return
     saved[id] = value(t)
     show(id)
-    paint()
+    if (id.endsWith('color')) paint()
     later()
   })
   $(id).addEventListener('change', e => {
@@ -666,8 +707,8 @@ for (const e of all('[data-for]')) e.addEventListener('input', () => {
   to.value = e.value
   to.dispatchEvent(new Event('input'))
 })
-// Every switch gives the string a small push, so the window answers the hand.
-for (const e of all('.switch input')) e.addEventListener('change', () => pluck((e.getBoundingClientRect().top + scrollY) / document.body.scrollHeight, (e.checked ? 1 : -1) * (e.closest('#me') ? 4 : -4)))
+// A new strength of the edge is shown from the beginning.
+for (const e of [$('edge_push_px'), document.querySelector('[data-for=edge_push_px]')]) e.addEventListener('change', () => { since = performance.now() - 400 })
 
 // This one is kept by Windows, not in the config.
 $('autostart').onchange = async e => {
@@ -679,20 +720,6 @@ $('autostart').onchange = async e => {
   e.target.disabled = false
   if (a.error) { e.target.checked = !on; say('Nije promenjeno: ' + a.error) } else e.target.checked = a.autostart
 }
-
-// ---- the drawer ----
-
-function drawer(open) {
-  if (ended) return
-  document.body.classList.toggle('linking', open)
-  $('drawer').inert = !open
-  $('open-link').setAttribute('aria-expanded', open)
-  $('open-link').textContent = open ? 'Zatvori' : 'Veza'
-  if (open) $('peer').focus({ preventScroll: true })
-}
-$('open-link').onclick = $('status').onclick = () => drawer(!document.body.classList.contains('linking'))
-$('shade').onclick = () => drawer(false)
-addEventListener('keydown', e => { if (e.key === 'Escape') drawer(false) })
 
 const changed = () => heavy.some(id => value($(id)) !== saved[id])
 function changing() { $('connect').disabled = !changed(); $('undo').hidden = !changed() }
@@ -713,23 +740,32 @@ $('show').onclick = () => {
 
 $('swap').onclick = () => {
   if (!saved || ended) return
-  const flip = () => { saved.peer_side = swapped() ? 'right' : 'left'; paint(); wake() }
+  const flip = () => { saved.peer_side = swapped() ? 'right' : 'left'; paint(); measure() }
   document.startViewTransition && !calm.matches ? document.startViewTransition(flip) : flip()
-  pluck(.5, 9)
   // The sides matter to the connection, so give a second click time to undo it.
   clearTimeout(timer)
   timer = setTimeout(save, 1600)
 }
-
 $('pause').onclick = async () => {
-  const on = !now.paused
-  try { if (!(await ask('/pause', { on })).ok) throw 0 } catch { if (!ended) say('Pauza nije promenjena, program ne odgovara.') }
+  try { if (!(await ask('/pause', { on: !now.paused })).ok) throw 0 } catch { if (!ended) say('Pauza nije promenjena, program ne odgovara.') }
 }
-$('update').onclick = $('versions').onclick = () => { if (!ended) location.replace('/verzije#' + token) } // a page with a past could not close its window
+$('versions').onclick = () => { if (!ended) location.replace('/verzije#' + token) } // a page with a past could not close its window
+$('search').onclick = async () => {
+  const b = $('search')
+  b.disabled = true
+  text(b, 'Gledam na GitHub-u…')
+  try {
+    const r = await ask('/search', {}), a = await r.json()
+    if (!r.ok) say('Nisam uspeo da proverim: ' + a.error)
+    else say(a.version ? `Ima nova verzija ${a.version}. Otvori Verzije.` : 'Imaš najnoviju verziju.')
+  } catch { if (!ended) say('Program ne odgovara.') }
+  text(b, 'Proveri ima li nove')
+  b.disabled = ended
+}
 
 let sayTimer = 0
-function say(text, stay) {
-  $('say').textContent = text
+function say(words, stay) {
+  $('say').textContent = words
   $('say').classList.add('on')
   clearTimeout(sayTimer)
   if (!stay) sayTimer = setTimeout(() => $('say').classList.remove('on'), 4500)
@@ -738,84 +774,95 @@ function say(text, stay) {
 // ---- what is happening ----
 
 // fit makes a name as large as its half allows.
-const pen = document.createElement('canvas').getContext('2d')
 function fit() {
-  const most = innerHeight <= 810 ? 116 : 160, names = [$('name'), $('guest-name')]
-  const sizes = names.map(e => {
-    const text = e.value || e.placeholder || e.textContent
+  text($('my-name'), myName())
+  const most = Math.min(136, $('stage').clientHeight * .27)
+  for (const e of [$('my-name'), $('guest-name')]) {
     pen.font = `700 100px ${getComputedStyle(e).fontFamily}`
     pen.fontStretch = 'condensed'
     pen.letterSpacing = '-3px'
-    return Math.max(34, Math.min(most, 100 * (e.clientWidth - 10) / (pen.measureText(text).width * 1.02)))
-  })
-  names.forEach((e, i) => e.style.fontSize = sizes[i] + 'px')
-  $('true-size').querySelector('b').textContent = $('name').value || $('name').placeholder
+    const width = pen.measureText(e.textContent).width * 1.03
+    pen.letterSpacing = '0px'
+    pen.fontStretch = 'normal'
+    const size = Math.max(30, Math.min(most, 100 * (view.w / 2 - 108) / width))
+    e.style.fontSize = size + 'px'
+    e.style.lineHeight = most * 1.12 + 'px'
+    e.style.top = (most - size) * .33 + 'px' // both names stand on one line
+  }
 }
-
-function text(e, t) { if (e.textContent !== t) { e.textContent = t; return true } }
 
 function update(v) {
   const before = now
   now = v
+  const news = v.update || {}
+  body.classList.toggle('linked', v.connected)
+  body.classList.toggle('paused', v.paused || v.farPaused)
   if (v.connected !== before.connected) { paint(); if (v.connected) pluck(.3, 9) }
-  if (v.away !== before.away) pluck(v.me[1], (v.away === swapped() ? -1 : 1) * 9)
-  if (v.present !== before.present) pluck(v.them[1], (v.present === swapped() ? 1 : -1) * 9)
-  const news = v.update || {}, see = v.see || []
-  for (const u of all('.who')) u.classList.toggle('seeing', !!see[u.dataset.who === 'me' ? 0 : 1])
-  $('see-keys').classList.toggle('held', !!see[0])
-  document.body.classList.toggle('linked', v.connected)
-  document.body.classList.toggle('paused', v.paused || v.farPaused)
   $('pause').setAttribute('aria-pressed', v.paused)
-  $('pause').title = v.paused ? 'Nastavi posle pauze' : 'Pauza: miševi ne prelaze'
-  if (before.paused && !v.paused && !v.farPaused) pluck(.45, 9)
-  text($('status').lastElementChild, v.odd ? 'Različite verzije' : v.paused ? 'Pauza' : v.farPaused ? 'Gost je uključio pauzu' :
-    v.connected ? `Povezano${v.delay ? `, ${v.delay.toLocaleString('sr-Latn')} ms` : ''}` : saved.discover ? 'Tražim drugi računar' : 'Čekam drugi računar')
+  text($('pause').lastElementChild, v.paused ? 'Nastavi' : 'Pauza')
+  text($('status').lastElementChild, v.odd ? 'Različite verzije' : v.paused ? 'Pauza' : v.farPaused ? 'Gost je uključio pauzu' : v.connected ? 'Povezano' : saved.discover ? 'Tražim drugi računar' : 'Čekam drugi računar')
+  text($('delay'), v.connected ? v.delay ? v.delay.toLocaleString('sr-Latn') : '…' : 'Nema veze')
+  $('delay').parentNode.classList.toggle('word', !v.connected)
+  $('delay').nextElementSibling.hidden = !v.connected
+  text($('delay-hint'), !v.connected ? 'Računari još nisu povezani.' : v.delay > 15 ? 'Miš može da kasni. Kabl je brži od Wi-Fi mreže.' : 'Toliko miš putuje do drugog računara i nazad.')
   // The program has found the other computer at a new address.
   if (v.peer !== saved.peer) {
     if (value($('peer')) === saved.peer) $('peer').value = v.peer
     saved.peer = v.peer
     changing()
   }
-  text($('news').firstElementChild, news.state === 'loading' ? 'Preuzimam novu verziju programa…' :
-    news.failed ? 'Ažuriranje nije uspelo: ' + news.failed : news.state === 'offer' ? `Stigla je verzija ${news.version}` : $('news').firstElementChild.textContent)
-  $('update').hidden = news.state !== 'offer'
-  $('news').classList.toggle('on', news.state === 'offer' || news.state === 'loading')
-  text($('seen').querySelector('b'), v.guest || 'Gost')
+  const hot = news.state === 'offer' || news.state === 'loading'
+  text($('versions'), news.state === 'loading' ? `Preuzimam${news.part ? ' ' + Math.round(news.part * 100) + '%' : '…'}` : hot ? `Stigla je verzija ${news.version}` : 'Verzija ' + version)
+  $('versions').classList.toggle('hot', hot)
+  $('versions').classList.toggle('dark', !hot)
+  label('guest', v.guest || 'Gost')
   if (text($('guest-name'), v.connected ? v.guest || 'Gost' : 'Nema ga')) fit()
-  text($('me-now'), v.away ? 'Sada si na drugom računaru' : 'Ovde si, za svojim računarom')
-  text($('guest-now'), !v.connected ? 'Pokreni CrosShare i na drugom računaru' : v.present ? 'Sada je na tvom računaru' : news.state === 'older' ? 'Kod kuće je, sa starijom verzijom' : 'Kod kuće je, za svojim računarom')
-  parcels(v.files || [])
+  captions()
+  if (!v.files?.length !== !before.files?.length) measure()
+  windows(v.windows || [])
+  parcel(v.files || [])
   wake()
 }
 
-const size = b => b >= 1e9 ? (b / 1e9).toLocaleString('sr-Latn', { maximumFractionDigits: 1 }) + ' GB' : b >= 1e6 ? Math.round(b / 1e6) + ' MB' : Math.ceil(b / 1e3) + ' KB'
+let listed = ''
+function windows(list) {
+  const key = JSON.stringify(list)
+  if (key === listed) return
+  listed = key
+  $('no-windows').hidden = list.length > 0
+  $('windows').replaceChildren(...list.map(w => {
+    const e = document.createElement('div'), i = document.createElement('i'), t = document.createElement('span'), b = document.createElement('button')
+    e.style.setProperty('--tint', `var(--${w.mine ? 'me' : 'guest'})`)
+    t.textContent = t.title = w.title || 'Prozor'
+    b.type = 'button'
+    b.className = 'solid'
+    b.textContent = 'Vrati'
+    b.onclick = () => { b.disabled = true; ask('/window', { id: w.id }).catch(() => {}) }
+    e.append(i, t, b)
+    return e
+  }))
+}
 
-// parcels moves the files along the lane, from one computer to the other.
-function parcels(files) {
-  const lane = $('lane')
+const amount = b => b >= 1e9 ? (b / 1e9).toLocaleString('sr-Latn', { maximumFractionDigits: 1 }) + ' GB' : b >= 1e6 ? Math.round(b / 1e6) + ' MB' : Math.ceil(b / 1e3) + ' KB'
+
+// parcel moves the files along their row, from one monitor to the other.
+function parcel(files) {
+  const lane = $('lane'), e = lane.firstElementChild
   lane.classList.toggle('on', files.length > 0)
   if (!files.length) return
-  const f = files[files.length - 1]
-  let e = lane.firstElementChild
-  if (!e) { e = document.createElement('div'); e.append(document.createElement('span'), document.createElement('b')); lane.append(e) }
-  const part = f.total ? f.done / f.total : 1
+  const f = files[files.length - 1], part = f.total ? f.done / f.total : 1
   const right = f.out !== swapped()
-  e.className = 'parcel ' + (right ? 'right' : 'left')
-  const who = f.out ? 'me' : 'guest'
-  e.style.background = `var(--${who})`
-  e.style.color = `var(--ink-${who})`
-  e.firstChild.textContent = f.files > 1 ? `${f.name} i još ${f.files - 1}` : f.name
-  e.lastChild.textContent = part < 1 ? `${Math.round(part * 100)}% od ${size(f.total)}` : 'stiglo'
-  const room = lane.clientWidth - e.offsetWidth - 40
-  e.style.left = 20 + room * (right ? part : 1 - part) + 'px'
+  lane.style.setProperty('--tint', `var(--${f.out ? 'me' : 'guest'})`)
+  text(e.firstChild, f.files > 1 ? `${f.name} i još ${f.files - 1}` : f.name)
+  text(e.lastChild, part < 1 ? `${Math.round(part * 100)}% od ${amount(f.total)}` : 'stiglo')
+  e.style.translate = (lane.clientWidth - e.offsetWidth) * (right ? part : 1 - part) + 'px 0'
 }
 
 // end is for when the program no longer listens to this window.
 function end(why) {
   if (ended) return
-  drawer(false)
   ended = true
-  document.body.classList.add('ended')
+  body.classList.add('ended')
   all('input, button').forEach(x => x.disabled = true)
   say(why, true)
 }
@@ -843,21 +890,24 @@ async function start() {
   try {
     const a = await (await ask('/state')).json()
     saved = a.config
+    version = a.version
     $('name').placeholder = a.computer
     $('autostart').checked = a.autostart
-    $('ips').textContent = a.ips?.join(', ') || 'bez mreže'
-    $('versions').textContent = 'Verzija ' + a.version
+    ips = a.ips?.join(', ') || 'Bez mreže'
+    text($('mine'), version)
+    text($('versions'), 'Verzija ' + version)
   } catch { return end('Otvori Podešavanja ponovo iz ikone pored sata.') }
+  $('name').value = saved.name
+  label('guest', 'Gost')
+  text($('guest-name'), 'Nema ga')
   for (const id of light) show(id)
   for (const id of heavy) $(id).value = saved[id]
-  showPush()
   paint()
-  fit()
-  hills()
-  wake()
-  setTimeout(() => { document.body.classList.add('ready'); pluck(.4, 14) }, 260)
+  choose('sada', true)
+  setTimeout(() => { body.classList.add('ready'); body.classList.remove('enter'); pluck(.45, 12) }, 750)
   listen()
 }
 start()
 </script>
+</body>
 </html>

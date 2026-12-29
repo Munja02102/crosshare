@@ -247,6 +247,20 @@ func TestWindowIsShownAndComesBack(t *testing.T) {
 			t.Error("something still runs")
 		}
 	})
+	t.Run("the list gives it back too", func(t *testing.T) {
+		a.show(h)
+		if !eventually(3*time.Second, func() bool { return len(b.list()) == 1 }) {
+			t.Fatal("not on the list")
+		}
+		if x, y := a.list()[0], b.list()[0]; x.ID != id || !x.Mine || y.ID != id || y.Mine || y.Title != "Proba" {
+			t.Errorf("the lists say %+v and %+v", x, y)
+		}
+		a.callBack(id)
+		a.callBack(id) // a second click does nothing
+		if !eventually(2*time.Second, func() bool { return !a.busy() && !b.busy() && win.FrameBounds(h) == home }) {
+			t.Errorf("the window is at %v, it was at %v", win.FrameBounds(h), home)
+		}
+	})
 }
 
 func TestStrangeWindowOrdersAreRefused(t *testing.T) {

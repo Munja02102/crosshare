@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800"><style>
+#h,#s{animation:give 5s infinite linear}
+#s{animation-name:line}
+#m{animation:go 5s infinite cubic-bezier(.4,0,.4,1)}
+.w{transform-origin:400px 400px;animation:out 5s infinite ease-out}
+@keyframes give{0%,26%{d:path("M400 0C400 230 400 270 400 400C400 530 400 570 400 800H800V0Z")}50%{d:path("M400 0C400 230 545 270 545 400C545 530 400 570 400 800H800V0Z")}55%{d:path("M400 0C400 230 350 270 350 400C350 530 400 570 400 800H800V0Z")}60%{d:path("M400 0C400 230 428 270 428 400C428 530 400 570 400 800H800V0Z")}65%{d:path("M400 0C400 230 388 270 388 400C388 530 400 570 400 800H800V0Z")}71%,100%{d:path("M400 0C400 230 400 270 400 400C400 530 400 570 400 800H800V0Z")}}
+@keyframes line{0%,26%{d:path("M400 0C400 230 400 270 400 400C400 530 400 570 400 800")}50%{d:path("M400 0C400 230 545 270 545 400C545 530 400 570 400 800")}55%{d:path("M400 0C400 230 350 270 350 400C350 530 400 570 400 800")}60%{d:path("M400 0C400 230 428 270 428 400C428 530 400 570 400 800")}65%{d:path("M400 0C400 230 388 270 388 400C388 530 400 570 400 800")}71%,100%{d:path("M400 0C400 230 400 270 400 400C400 530 400 570 400 800")}}
+@keyframes go{0%{transform:translate(-140px,400px)}26%{transform:translate(392px,400px)}50%{transform:translate(540px,400px)}62%{transform:translate(600px,400px)}80%{transform:translate(600px,400px)}100%{transform:translate(830px,400px)}}
+@keyframes out{0%,50%{transform:scale(1);opacity:0}51%{opacity:1}80%,100%{transform:scale(1.2);opacity:0}}
+</style><clipPath id="c"><circle cx="400" cy="400" r="300"/></clipPath><circle class="w" cx="400" cy="400" r="300" fill="none" stroke="{guest}" stroke-width="9"/><g clip-path="url(#c)"><path fill="{me}" d="M0 0H800V800H0Z"/><path id="h" fill="{guest}" d="M400 0C400 230 400 270 400 400C400 530 400 570 400 800H800V0Z"/><path id="s" fill="none" stroke="#141414" stroke-width="16" d="M400 0C400 230 400 270 400 400C400 530 400 570 400 800"/><g id="m"><path transform="scale(11.5)" fill="{me}" stroke="#fff" stroke-width="1.5" stroke-linejoin="round" paint-order="stroke" d="M0 0V17L4 13.2L6.8 19.6L9.6 18.4L6.9 12.2H12.2Z"/></g></g></svg>

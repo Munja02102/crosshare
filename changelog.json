@@ -1,5 +1,18 @@
 [
   {
+    "version": "2.0",
+    "paint": "black",
+    "date": "29.12.2026.",
+    "title": "Sve iznova",
+    "items": [
+      {"kind": "novo", "text": "Nove verzije stižu pravo sa GitHub-a, i kad drugi računar ne radi."},
+      {"kind": "novo", "text": "Podešavanja su nacrtana iznova: dva monitora uživo pokažu šta svako podešavanje radi."},
+      {"kind": "novo", "text": "Vidiš koji su prozori prešli preko ivice i vraćaš ih jednim klikom."},
+      {"kind": "bolje", "text": "Miš traži tri puta manje posla, a panel se kreće glatko."},
+      {"kind": "popravljeno", "text": "Krug sa pikselima više ne prelazi preko boja i natpisa."}
+    ]
+  },
+  {
     "version": "1.9",
     "paint": "me",
     "date": "29.12.2026.",
