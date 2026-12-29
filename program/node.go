@@ -41,14 +41,16 @@ type config struct {
 
 	ShareWindows bool `json:"share_windows"` // windows can be dragged to the other computer
 
-	AutoUpdate    bool `json:"auto_update"`    // take over newer versions when nobody uses the computer
+	AutoUpdate  bool `json:"auto_update"`  // take over newer versions when nobody uses the computer
+	ClipHistory bool `json:"clip_history"` // keep what has been copied lately
+
 	OnlineUpdates bool `json:"online_updates"` // look for them on GitHub too
 
 	bind string // address to listen on; empty means all
 }
 
 func defaultConfig() config {
-	return config{Port: 23000, PeerSide: "right", CursorColor: "#ff5a1f", MyColor: "#2f9bff", PrefetchMB: 100, EdgePush: 50, CursorSize: arrowSize, ShowNames: true, Discover: true, ShareWindows: true, OnlineUpdates: true}
+	return config{Port: 23000, PeerSide: "right", CursorColor: "#ff5a1f", MyColor: "#2f9bff", PrefetchMB: 100, EdgePush: 50, CursorSize: arrowSize, ShowNames: true, Discover: true, ShareWindows: true, OnlineUpdates: true, ClipHistory: true}
 }
 
 // loadConfig reads the config, or makes one with a new key if there is none.
@@ -191,6 +193,9 @@ type node struct {
 	wins *mirrors
 	find *finder // nil if the network does not allow it
 	up   *updater
+	past history           // what has been copied
+	say  func(text string) // shows a short message on this screen
+	list func(u user)      // shows what has been copied
 
 	discover   atomic.Bool
 	autoUpdate atomic.Bool
@@ -277,6 +282,7 @@ func startNode(cfg config, acceptTest bool, learned func(address string)) (*node
 	n.clip = startClipboard(
 		func(p []clipPart) {
 			n.setBig(nil)
+			n.past.add(p, true)
 			n.link.bulk(frame{msgClip, encodeClip(p)})
 		},
 		func(paths []string) {
@@ -303,6 +309,10 @@ func startNode(cfg config, acceptTest bool, learned func(address string)) (*node
 	a.bring = func(serial uint32) { n.link.input(frame{msgDrag, tagged(serial, nil)}) }
 	a.settle = n.drag.settle
 	a.unhand = func() { n.drag.ask(dragCancel, nil, dragStopped) }
+	n.past.allow(cfg.ClipHistory)
+	n.say, n.list = func(string) {}, func(user) {}
+	a.hot = n.hot
+	a.hotFar = func(vk uint16) { n.link.input(frame{msgHot, []byte{byte(vk)}}) }
 	n.link.onFrame = n.frame
 	n.link.onUp = func(right bool) {
 		a.mu.Lock()
@@ -449,6 +459,7 @@ func (n *node) apply(c config) {
 	n.mine = c
 	n.lookMu.Unlock()
 	n.wins.allow(c.ShareWindows)
+	n.past.allow(c.ClipHistory)
 	n.sendLook()
 }
 
@@ -588,6 +599,48 @@ func (n *node) carried(d *download) {
 	})
 }
 
+// hot does what a shortcut asks for, for a person who is on this computer.
+func (n *node) hot(u user, vk uint16) {
+	switch vk {
+	case hotSend:
+		n.sendOn(u)
+	case hotWindow:
+		if n.link.session() == nil {
+			n.say("Drugi računar nije povezan")
+			return
+		}
+		n.say(n.wins.toss(u, n.arb.windowOf(u)))
+	case hotCopied:
+		n.list(u)
+	}
+}
+
+// reuse puts something from the list on both clipboards, and then runs then.
+func (n *node) reuse(id uint32, then func()) bool {
+	c, ok := n.past.get(id)
+	if !ok {
+		return false
+	}
+	n.setBig(nil)
+	n.past.add(c.parts, c.mine)
+	n.clip.setPartsThen(c.parts, then)
+	go n.link.bulk(frame{msgClip, encodeClip(c.parts)})
+	return true
+}
+
+// paste presses Ctrl+V for a person, once they have let go of the shortcut.
+func (n *node) pasteFor(u user) {
+	for end := time.Now().Add(time.Second); !n.arb.handsFree(u) && time.Now().Before(end); {
+		time.Sleep(10 * time.Millisecond)
+	}
+	n.arb.typeKeys(u, event{vk: 0xA2, scan: 0x1D}, event{vk: 'V', scan: 0x2F})
+}
+
+func describeCount(files int) string {
+	s, _, _ := strings.Cut(describeFiles(files, 0), ",")
+	return s
+}
+
 func describeFiles(files int, bytes int64) string {
 	word := "fajlova"
 	switch {
@@ -651,6 +704,15 @@ func (n *node) frame(f frame) {
 		}
 	case msgSee:
 		n.arb.remoteSee(len(f.body) > 0 && f.body[0] != 0)
+	case msgHot:
+		n.arb.mu.Lock()
+		here := n.arb.present
+		n.arb.mu.Unlock()
+		if here && len(f.body) == 1 {
+			go n.hot(remote, uint16(f.body[0]))
+		}
+	case msgOpen:
+		go n.openPage(f.body)
 	case msgWindows:
 		n.wins.otherIsAble(len(f.body) > 0 && f.body[0] != 0)
 	case msgWindow:
@@ -667,6 +729,7 @@ func (n *node) frame(f frame) {
 	case msgClip:
 		if p, err := decodeClip(f.body); err == nil && len(p) > 0 {
 			n.setBig(nil)
+			n.past.add(p, false)
 			n.clip.setParts(p)
 		}
 	case msgOffer:
@@ -677,6 +740,10 @@ func (n *node) frame(f frame) {
 		}
 		if d.Drag {
 			go n.carried(d)
+			return
+		}
+		if d.Open {
+			go n.openFiles(d)
 			return
 		}
 		if d.Bytes > n.prefetch.Load()<<20 {

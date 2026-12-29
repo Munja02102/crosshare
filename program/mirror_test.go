@@ -261,8 +261,43 @@ func TestWindowIsShownAndComesBack(t *testing.T) {
 			t.Errorf("the window is at %v, it was at %v", win.FrameBounds(h), home)
 		}
 	})
-}
 
+	t.Run("a shortcut sends it and brings it back", func(t *testing.T) {
+		b.mirrors.on = true
+		if got := a.toss(local, h); got != "Ovaj prozor ne može da pređe" { // it belongs to this very program
+			t.Errorf("said %q", got)
+		}
+		other := openWindow(t, "CSPrecica")
+		was := win.FrameBounds(other.hwnd)
+		if got := a.toss(local, other.hwnd); got != "Prozor je na drugom ekranu" {
+			t.Fatalf("said %q", got)
+		}
+		var shown win.HWND
+		if !eventually(4*time.Second, func() bool {
+			b.mirrors.mu.Lock()
+			defer b.mirrors.mu.Unlock()
+			for _, w := range b.in {
+				shown = w.hwnd
+			}
+			return shown != 0 && win.IsVisible(shown)
+		}) {
+			t.Fatal("it is not shown")
+		}
+		area := win.WorkArea(win.Point{})
+		if !eventually(2*time.Second, func() bool {
+			r := win.WindowRect(shown)
+			return max(r.Left+r.Right-area.Left-area.Right, area.Left+area.Right-r.Left-r.Right) < 12
+		}) {
+			t.Errorf("it is at %v, not in the middle of %v", win.WindowRect(shown), area)
+		}
+		if got := b.toss(local, shown); got != "Prozor je vraćen" { // whoever looks at the picture may send it home too
+			t.Errorf("said %q", got)
+		}
+		if !eventually(2*time.Second, func() bool { return !a.busy() && !b.busy() && win.FrameBounds(other.hwnd) == was }) {
+			t.Errorf("it is at %v, it was at %v", win.FrameBounds(other.hwnd), was)
+		}
+	})
+}
 func TestStrangeWindowOrdersAreRefused(t *testing.T) {
 	e := newMirrorEnd(newTestLink(t, "correct-key-correct-key"))
 	for _, s := range []string{`{"Do":"open","ID":1,"W":0,"H":5}`, `{"Do":"open","ID":1,"W":99999,"H":5}`, `{"Do":"close","ID":5}`, `{"Do":"home","ID":5}`, `{`, `{"Do":"size","ID":5,"W":100,"H":100}`} {

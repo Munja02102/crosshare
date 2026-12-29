@@ -64,6 +64,9 @@ const (
 
 	msgSee = 21 // the sender's person holds "look here", or has let go
 
+	msgHot  = 22 // the sender's person, who is here, pressed a shortcut
+	msgOpen = 23 // a page to open for the receiver
+
 	// Computers with different protocols still connect, but only to exchange the
 	// program. These numbers, frames and the first part of the hello must
 	// therefore never change.
@@ -826,9 +829,17 @@ func (l *link) stop() {
 // ---- clipboard encoding ----
 
 type clipPart struct {
-	kind byte // index into clipKinds
+	kind byte
 	data []byte
 }
+
+// The kinds are places in the list of formats in clipboard.go. Other programs
+// skip those they do not know.
+const (
+	partText    = 1
+	partPicture = 4
+	partSecret  = 200 // says that the rest should not be kept in any list
+)
 
 func encodeClip(parts []clipPart) []byte {
 	var b []byte

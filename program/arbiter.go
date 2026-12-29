@@ -117,21 +117,25 @@ type arbiter struct {
 	warpNext    int
 
 	wake   chan struct{}
-	send   func(event)         // forwards local input to the other computer
-	enter  func(y float64)     // local person crosses over
-	leave  func(y float64)     // remote person goes back
-	recall func()              // local person returns by hotkey
-	redraw func()              // cursors changed
-	paste  func()              // somebody on this desktop pressed Ctrl+V
-	catch  func(win.Point)     // looks for files being dragged under the cursor
-	bring  func(uint32)        // tells the other computer that the local person carries files
-	unhand func()              // ends the drag of the remote person's files without dropping them
-	settle func()              // waits until the window under the cursor wants those files
-	near   func(win.Point)     // the local person drags something near the edge
-	pull   func(win.Point)     // the remote person pushes the edge with the button down
-	frame  func(win.HWND, int) // somebody clicked the edge or the title of a window that is shown over there
-	point  func(on bool)       // the local person holds "look here", or has let go
-	swaps  int                 // focus changes, for tests and logs
+	send   func(event)             // forwards local input to the other computer
+	enter  func(y float64)         // local person crosses over
+	leave  func(y float64)         // remote person goes back
+	recall func()                  // local person returns by hotkey
+	redraw func()                  // cursors changed
+	paste  func()                  // somebody on this desktop pressed Ctrl+V
+	catch  func(win.Point)         // looks for files being dragged under the cursor
+	bring  func(uint32)            // tells the other computer that the local person carries files
+	unhand func()                  // ends the drag of the remote person's files without dropping them
+	settle func()                  // waits until the window under the cursor wants those files
+	near   func(win.Point)         // the local person drags something near the edge
+	pull   func(win.Point)         // the remote person pushes the edge with the button down
+	frame  func(win.HWND, int)     // somebody clicked the edge or the title of a window that is shown over there
+	point  func(on bool)           // the local person holds "look here", or has let go
+	hot    func(u user, vk uint16) // a shortcut was pressed on this computer
+	hotFar func(vk uint16)         // the local person pressed one over there
+	eaten  [2]map[uint16]bool      // keys that were swallowed and are still down
+	captor *captor                 // a list that somebody is choosing from
+	swaps  int                     // focus changes, for tests and logs
 }
 
 func newArbiter(peerRight bool) *arbiter {
@@ -146,6 +150,7 @@ func newArbiter(peerRight bool) *arbiter {
 	a.recall, a.redraw, a.paste = func() {}, func() {}, func() {}
 	a.catch, a.bring, a.unhand, a.settle = func(win.Point) {}, func(uint32) {}, func() {}, func() {}
 	a.point = func(bool) {}
+	a.hot, a.hotFar = func(user, uint16) {}, func(uint16) {}
 	a.near, a.pull, a.frame = func(win.Point) {}, func(win.Point) {}, func(win.HWND, int) {}
 	return a
 }
@@ -302,6 +307,7 @@ func heightFraction(y int32, b win.Rect) float64 { return float64(y-b.Top) / flo
 // before and after their keys and buttons are let go. The caller holds mu.
 func (a *arbiter) goAway(b win.Rect, before, after func()) {
 	a.away = true
+	a.clicked(local, nowhere)
 	a.p[local].pushed = 0
 	y := heightFraction(a.p[local].pos.Y, b)
 	a.far = win.Point{Y: int32(y * float64(a.farScreen.Y))}
@@ -355,6 +361,9 @@ func (a *arbiter) physicalButton(btn uint8, down bool, pt win.Point) bool {
 		return true
 	}
 	p := &a.p[local]
+	if down {
+		a.clicked(local, p.pos)
+	}
 	bit := uint8(1) << btn
 	if a.cursorOwner == local && a.focusOwner == local && p.pending == 0 {
 		if down {
@@ -404,7 +413,7 @@ func (a *arbiter) physicalKey(e event) bool {
 		}
 		return true
 	}
-	if a.noteSee(e) {
+	if a.noteSee(e) || a.noteHot(e) || !a.away && a.captured(local, e) {
 		return true
 	}
 	if a.away {
@@ -529,6 +538,7 @@ func (a *arbiter) leaveRemote(y float64) {
 // The caller holds mu.
 func (a *arbiter) dropRemote() {
 	a.present = false
+	a.clicked(remote, nowhere)
 	a.letGo(remote)
 	if a.carry != nil && !a.carry.started {
 		a.carry = nil
@@ -590,6 +600,9 @@ func (a *arbiter) remoteInput(e event) {
 		}
 		a.redraw()
 	case evButton:
+		if e.down {
+			a.clicked(remote, p.pos)
+		}
 		if e.button == 0 && !e.down && a.letGo(remote) {
 			return
 		}
@@ -609,6 +622,9 @@ func (a *arbiter) remoteInput(e event) {
 			p.held[e.vk] = e
 		} else {
 			delete(p.held, e.vk)
+		}
+		if a.captured(remote, e) {
+			return
 		}
 		a.notePaste(p, e)
 	}

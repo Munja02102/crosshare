@@ -408,6 +408,41 @@ func FitOnScreen(h HWND, r Rect) {
 	SetPos(h, 0, x, y, w, hh, 0x4|SWP_NOACTIVATE) // same place among the others
 }
 
+// CanMove reports whether h is an ordinary window of some other program, which
+// makes sense on another screen.
+func CanMove(h HWND) bool {
+	const titled = 0x00C00000
+	if !IsVisible(h) || IsIconic(h) || cloaked(h) {
+		return false
+	}
+	switch className(h) {
+	case "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd":
+		return false
+	}
+	_, pid := WindowThread(h)
+	s := style(h)
+	return int(pid) != syscall.Getpid() && (s&titled == titled || resizable(s))
+}
+
+// Desktop is the window behind all others.
+func Desktop() HWND { r, _, _ := pGetShellWindow.Call(); return HWND(r) }
+
+// NextWindow is the window in front, not counting h and what belongs to it. If
+// there is none, it is the desktop.
+func NextWindow(h HWND) (next HWND) {
+	eachWindow(func(w HWND) bool {
+		if w != h && CanMove(w) && !Belongs(w, h) {
+			next = w
+			return false
+		}
+		return true
+	})
+	if next == 0 {
+		next = Desktop()
+	}
+	return next
+}
+
 // OnTop reports whether a window always stays in front of ordinary ones.
 func OnTop(h HWND) bool {
 	ex, _, _ := pGetWindowLongPtr.Call(uintptr(h), ^uintptr(19))

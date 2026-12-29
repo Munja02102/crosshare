@@ -44,6 +44,8 @@ const (
 	dragData   = 6 // part of a file that was asked for
 	dragFail   = 7 // no more parts will come
 	dragSettle = 8 // say dragWanted once the window under the cursor wants the files
+	dragLook   = 9 // what is in this window? answered with dragSight; see send.go
+	dragOpen   = 10
 
 	dragFiles   = 20 // files were found
 	dragTaking  = 21
@@ -55,6 +57,7 @@ const (
 	dragRead    = 27 // part of a file is needed
 	dragHello   = 28 // the helper works
 	dragWanted  = 29
+	dragSight   = 30
 )
 
 type grabOrder struct {
@@ -75,10 +78,12 @@ type dragger struct {
 	in     io.WriteCloser
 	closed bool
 	came   [32]chan struct{} // answers
+	seen   chan sight
+	looks  sync.Mutex // one look at a time
 }
 
 func startDragger(onFiles func([]string), onRead func([]byte), onDone func()) *dragger {
-	d := &dragger{onFiles: onFiles, onRead: onRead, onDone: onDone}
+	d := &dragger{onFiles: onFiles, onRead: onRead, onDone: onDone, seen: make(chan sight, 1)}
 	for i := range d.came {
 		d.came[i] = make(chan struct{}, 1)
 	}
@@ -161,6 +166,13 @@ func (d *dragger) run() error {
 			}
 		case dragRead:
 			d.onRead(f.body)
+		case dragSight:
+			var s sight
+			json.Unmarshal(f.body, &s)
+			select {
+			case d.seen <- s:
+			default:
+			}
 		default:
 			if int(f.typ) < len(d.came) {
 				select {
@@ -207,6 +219,27 @@ func (d *dragger) catch(pt win.Point) {
 	d.send(dragCatch, binary.BigEndian.AppendUint32(binary.BigEndian.AppendUint32(nil, uint32(pt.X)), uint32(pt.Y)))
 }
 
+// look asks what can be sent from a window. Browsers may take a moment.
+func (d *dragger) look(h win.HWND) (s sight, ok bool) {
+	d.looks.Lock()
+	defer d.looks.Unlock()
+	select {
+	case <-d.seen: // too late for the one who asked
+	default:
+	}
+	if !d.send(dragLook, binary.BigEndian.AppendUint64(nil, uint64(h))) {
+		return s, false
+	}
+	select {
+	case s = <-d.seen:
+		return s, true
+	case <-time.After(4 * time.Second):
+		return s, false
+	}
+}
+
+func (d *dragger) open(o openOrder) { b, _ := json.Marshal(o); d.send(dragOpen, b) }
+
 // take makes the next drop on the helper's window count.
 func (d *dragger) take() bool {
 	d.forget(dragDropped)
@@ -250,6 +283,25 @@ type dragHelper struct {
 	hideAt        time.Time
 	over          bool // files are over the window now
 	reads         partReader
+	todo          chan frame // for errands
+}
+
+// errands looks into windows and opens things. Other programs may take long to
+// answer, and the thread of the window must not wait for them.
+func (h *dragHelper) errands() {
+	runtime.LockOSThread()
+	win.StartCOM()
+	for f := range h.todo {
+		if f.typ == dragOpen {
+			var o openOrder
+			if json.Unmarshal(f.body, &o) == nil {
+				open(o)
+			}
+		} else if len(f.body) == 8 {
+			b, _ := json.Marshal(lookAt(win.HWND(binary.BigEndian.Uint64(f.body))))
+			h.say(dragSight, b)
+		}
+	}
 }
 
 func (h *dragHelper) say(typ byte, body []byte) {
@@ -267,7 +319,7 @@ func runDragHelper(in io.Reader, out io.Writer) {
 	if !win.OleInit() {
 		log.Fatal("OLE nije dostupan")
 	}
-	h := &dragHelper{out: out}
+	h := &dragHelper{out: out, todo: make(chan frame, 16)}
 	h.reads.ask = func(b []byte) { h.say(dragRead, b) }
 	h.reads.next = rand.Uint32()
 	proc := syscall.NewCallback(func(w, m, a, l uintptr) uintptr {
@@ -323,6 +375,7 @@ func runDragHelper(in io.Reader, out io.Writer) {
 		log.Fatal("Windows nije dozvolio prevlačenje")
 	}
 	win.Timer(h.hwnd, 100)
+	go h.errands()
 	go h.listen(in)
 	h.say(dragHello, nil)
 	win.Loop()
@@ -356,6 +409,11 @@ func (h *dragHelper) listen(in io.Reader) {
 			h.reads.arrived(f.body)
 		case dragFail:
 			h.reads.fail()
+		case dragLook, dragOpen:
+			select {
+			case h.todo <- f:
+			default:
+			}
 		default:
 			h.post(f)
 		}

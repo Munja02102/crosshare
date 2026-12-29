@@ -21,6 +21,9 @@ type clipboard struct {
 	parts   []clipPart // waiting to be put on the clipboard
 	pending *download
 	current *download // files promised on the clipboard now
+	set     func()    // runs once parts are on the clipboard
+
+	ignore, keep uint32 // formats that say whether something may be kept in lists
 }
 
 const maxClip = 64 << 20
@@ -32,6 +35,7 @@ func startClipboard(onParts func([]clipPart), onFiles func([]string), fetch func
 		runtime.LockOSThread()
 		formats := []uint32{0, win.CF_UNICODETEXT, win.ClipFormat("HTML Format"), win.ClipFormat("Rich Text Format"), win.CF_DIB}
 		private := win.ClipFormat("ExcludeClipboardContentFromMonitorProcessing") // set by password managers
+		c.ignore, c.keep = win.ClipFormat("Clipboard Viewer Ignore"), win.ClipFormat("CanIncludeInClipboardHistory")
 		proc := syscall.NewCallback(func(h, m, w, l uintptr) uintptr {
 			switch m {
 			case win.WM_CLIPBOARDUPDATE:
@@ -88,13 +92,18 @@ func (c *clipboard) changed(formats []uint32) {
 		}
 	}
 	if len(parts) > 0 {
+		if b := win.ClipGet(c.keep); win.ClipHas(c.ignore) || len(b) >= 4 && b[0] == 0 {
+			parts = append(parts, clipPart{kind: partSecret})
+		}
 		go c.onParts(parts)
 	}
 }
 
-func (c *clipboard) setParts(p []clipPart) {
+func (c *clipboard) setParts(p []clipPart) { c.setPartsThen(p, nil) }
+
+func (c *clipboard) setPartsThen(p []clipPart, then func()) {
 	c.mu.Lock()
-	c.parts, c.pending = p, nil
+	c.parts, c.pending, c.set = p, nil, then
 	c.mu.Unlock()
 	win.Post(c.hwnd, win.WM_APP, 0, 0)
 }
@@ -108,8 +117,8 @@ func (c *clipboard) setFiles(d *download) {
 
 func (c *clipboard) apply(formats []uint32) {
 	c.mu.Lock()
-	parts, d := c.parts, c.pending
-	c.parts, c.pending = nil, nil
+	parts, d, then := c.parts, c.pending, c.set
+	c.parts, c.pending, c.set = nil, nil, nil
 	c.mu.Unlock()
 	if parts == nil && d == nil {
 		return
@@ -129,6 +138,9 @@ func (c *clipboard) apply(formats []uint32) {
 		if p.kind > 0 && int(p.kind) < len(formats) {
 			win.ClipSet(formats[p.kind], p.data)
 		}
+	}
+	if then != nil {
+		go then()
 	}
 }
 

@@ -46,6 +46,7 @@ type winOrder struct {
 	Name   string  `json:",omitempty"` // only for the helper, like the rest
 	Color  [3]byte `json:",omitzero"`
 	Window uint64  `json:",omitempty"`
+	Alone  bool    `json:",omitempty"` // nobody carries it, so it belongs in the middle
 }
 
 // Messages between the program and its helper. Pictures use the numbers from
@@ -284,6 +285,48 @@ func (m *mirrors) push(pt win.Point) bool {
 	return true
 }
 
+// toss moves the window of person u to the other screen without the mouse, or
+// brings it back if it is there already. It says what has happened.
+func (m *mirrors) toss(u user, h win.HWND) string {
+	m.mu.Lock()
+	var back uint32
+	for _, w := range m.in {
+		if w.hwnd == h {
+			back = w.id
+		}
+	}
+	for _, o := range m.out {
+		if o.hwnd == h {
+			back = o.id
+		}
+	}
+	on, able, full := m.on, m.able, len(m.out) >= 8
+	m.mu.Unlock()
+	switch {
+	case back != 0:
+		m.callBack(back)
+		return "Prozor je vraćen"
+	case !win.CanMove(h):
+		return "Ovaj prozor ne može da pređe"
+	case !on:
+		return "Prelazak prozora je isključen u Podešavanjima"
+	case !able:
+		return "Drugi računar sada ne može da primi prozor"
+	case full:
+		return "Već je osam prozora na drugom računaru"
+	}
+	m.prepare()
+	o := &outWindow{id: rand.Uint32()>>1 + 1, hwnd: h, top: win.OnTop(h), title: win.Title(h)}
+	win.FitOnScreen(h, win.FrameBounds(h))
+	r := win.FrameBounds(h)
+	o.home = r
+	win.SetPos(h, win.Bottom, 0, 0, 0, 0, win.SWP_NOMOVE|win.SWP_NOSIZE|win.SWP_NOACTIVATE)
+	m.arb.turnFrom(u, h)
+	m.tell(winOrder{Do: "open", ID: o.id, W: r.Right - r.Left, H: r.Bottom - r.Top, X: (r.Right - r.Left) / 2, Y: 10, Title: o.title, Alone: true})
+	m.send(o)
+	return "Prozor je na drugom ekranu"
+}
+
 // send starts filming a window that the other computer already expects.
 func (m *mirrors) send(o *outWindow) {
 	m.mu.Lock()
@@ -381,8 +424,16 @@ func (m *mirrors) opened(o winOrder) {
 	m.arb.mu.Lock()
 	at := m.arb.p[remote].pos
 	m.arb.mu.Unlock()
+	if o.Alone {
+		area := win.WorkArea(win.Point{})
+		at = win.Point{X: (area.Left+area.Right-o.W)/2 + gx, Y: max((area.Top+area.Bottom-o.H)/2, area.Top) + gy}
+	}
 	name, color := m.guest()
 	m.order(winOrder{Do: "show", ID: o.ID, W: o.W, H: o.H, X: at.X - gx, Y: at.Y - gy, Title: cut(o.Title), Name: name, Color: color})
+	if o.Alone {
+		m.order(winOrder{Do: "drop", ID: o.ID})
+		return
+	}
 	m.arb.holdWindow(remote,
 		func(p win.Point) { m.order(winOrder{Do: "move", ID: o.ID, X: p.X - gx, Y: p.Y - gy}) },
 		func() { m.order(winOrder{Do: "drop", ID: o.ID}) },

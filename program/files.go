@@ -31,6 +31,7 @@ type offer struct {
 
 	// For files that are dragged over the edge rather than copied.
 	Drag bool       `json:",omitempty"`
+	Open bool       `json:",omitempty"` // to be opened there; an older program puts them on the clipboard
 	Tree []treeItem `json:",omitempty"` // everything inside, unless there is too much
 }
 
@@ -132,6 +133,9 @@ func (t *transfers) announce(paths []string) {
 	t.offer(offer{ID: id}, paths)
 }
 
+// announceOpen offers files that the other computer should fetch and open.
+func (t *transfers) announceOpen(paths []string) { t.offer(offer{ID: t.newID(), Open: true}, paths) }
+
 // announceDrag offers files that are being dragged. An offer without names
 // tells the other computer that nothing will come.
 func (t *transfers) announceDrag(id uint32, paths []string) {
@@ -184,7 +188,7 @@ func (t *transfers) offer(o offer, paths []string) {
 		o.Tree, tree = nil, nil
 	}
 	t.mu.Lock()
-	if !o.Drag && (len(keep) == 0 || o.ID != t.copied) { // something newer was copied meanwhile
+	if !o.Drag && (len(keep) == 0 || !o.Open && o.ID != t.copied) { // something newer was copied meanwhile
 		t.mu.Unlock()
 		return
 	}
