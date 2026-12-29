@@ -12,7 +12,7 @@ import (
 func panelExample() panelState {
 	return panelState{
 		live: live{Connected: true, Delay: 1.8, Guest: "Milica", Me: [2]float64{.4, .5}, Them: [2]float64{.6, .4}, Present: true},
-		Name: "Teodor", Version: "1.5", My: [3]byte{0x2f, 0x9b, 0xff}, Their: [3]byte{0xff, 0x5a, 0x1f}, PeerRight: true,
+		Name: "Ana", Version: "1.5", My: [3]byte{0x2f, 0x9b, 0xff}, Their: [3]byte{0xff, 0x5a, 0x1f}, PeerRight: true,
 	}
 }
 

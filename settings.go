@@ -176,6 +176,7 @@ type settingsServer struct {
 	host, token string
 	open        atomic.Int32 // pages listening now
 	seen        atomic.Int64 // when one last did
+	slow        atomic.Bool  // nobody is looking at the page now
 }
 
 func (p *settingsServer) handler() http.Handler {
@@ -190,6 +191,7 @@ func (p *settingsServer) handler() http.Handler {
 	private.HandleFunc("GET /versions", p.listed)
 	private.HandleFunc("POST /search", p.searching)
 	private.HandleFunc("POST /window", p.windowBack)
+	private.HandleFunc("POST /pace", p.paced)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Cache-Control", "no-store")
@@ -257,6 +259,17 @@ func (p *settingsServer) searching(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	reply(w, http.StatusOK, map[string]any{"version": v})
+}
+
+// paced lets a page that nobody looks at hear less often what is going on.
+func (p *settingsServer) paced(w http.ResponseWriter, r *http.Request) {
+	var want struct{ Slow bool }
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&want); err != nil {
+		reply(w, http.StatusBadRequest, map[string]any{"error": "nije jasno koliko cesto"})
+		return
+	}
+	p.slow.Store(want.Slow)
+	reply(w, http.StatusOK, map[string]any{})
 }
 
 func (p *settingsServer) windowBack(w http.ResponseWriter, r *http.Request) {
@@ -334,13 +347,15 @@ func (p *settingsServer) alive(w http.ResponseWriter, r *http.Request) {
 	t := time.NewTicker(40 * time.Millisecond)
 	defer t.Stop()
 	var last []byte
-	for {
-		v := p.live()
-		v.Peer = p.peer()
-		if now, _ := json.Marshal(v); !bytes.Equal(now, last) {
-			last = now
-			if _, err := w.Write(append(now, '\n')); err != nil || out.Flush() != nil {
-				return
+	for n := 0; ; n++ {
+		if n%25 == 0 || !p.slow.Load() {
+			v := p.live()
+			v.Peer = p.peer()
+			if now, _ := json.Marshal(v); !bytes.Equal(now, last) {
+				last = now
+				if _, err := w.Write(append(now, '\n')); err != nil || out.Flush() != nil {
+					return
+				}
 			}
 		}
 		select {

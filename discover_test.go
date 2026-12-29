@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-var reach sync.Map // *finder → other addresses to call
+var reach sync.Map // *finder â†’ other addresses to call
 
 // callers makes finders on this computer that call each other directly, since
 // there is no network here to call out to.
@@ -121,7 +121,7 @@ func TestFalseCallsAreIgnored(t *testing.T) {
 }
 
 func TestBroadcastAddress(t *testing.T) {
-	for net, want := range map[string]string{"192.168.1.7/24": "192.168.1.255", "10.64.180.129/20": "10.64.191.255", "172.16.0.2/30": "172.16.0.3"} {
+	for net, want := range map[string]string{"192.168.1.7/24": "192.168.1.255", "10.20.180.129/20": "10.20.191.255", "172.16.0.2/30": "172.16.0.3"} {
 		if got := broadcastOf(netip.MustParsePrefix(net)).String(); got != want {
 			t.Errorf("%s gave %s, not %s", net, got, want)
 		}

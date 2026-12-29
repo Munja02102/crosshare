@@ -87,6 +87,8 @@ h1, h2, .sign { font-family: Bahnschrift, "Segoe UI", sans-serif; font-stretch: 
 
 #say { position: fixed; z-index: 6; left: 50%; bottom: calc(var(--dock) + 22px); transform: translate(-50%, 20px); max-width: 80%; padding: 14px 26px; border-radius: 26px; background: #fff; color: var(--black); font: 600 20px/1.25 Bahnschrift, "Segoe UI", sans-serif; font-stretch: 75%; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
 #say.on { opacity: 1; transform: translate(-50%, 0); }
+/* Nobody is looking: whatever would move for ever stands still. */
+.resting :is(.sticker g, #update svg), .resting #row .new::before { animation-play-state: paused; }
 @media (max-height: 760px) { :root { --dock: 124px; } .poster h1 { font-size: min(38vh, 28vw); margin-top: 20px; } .poster h2 { font-size: 36px; margin-top: 18px; } .poster ul { margin-top: 12px; padding: 2px 16px; } .poster li { padding: 7px 0; font-size: 14.5px; } #row button { width: 58px; height: 58px; } #row button[aria-current=true] { width: 86px; height: 86px; } #update { height: 74px; font-size: 31px; } .sticker { width: 104px; height: 104px; } }
 @media (max-width: 1080px) { #act { gap: 14px; } #update { padding: 0 28px; font-size: 30px; } #how { font-size: 16px; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } .ring { display: none; } }
@@ -139,6 +141,24 @@ function picture(r, still) {
   return 'data:image/svg+xml,' + encodeURIComponent((still ? (r.art || plain).replace(/<\/svg>\s*$/, frozen) : r.art || plain).replace(/\{(\w+)\}/g, (all, k) => parts[k] || all))
 }
 
+// Everything rests when the window is not in front, or when nobody has touched
+// it for a while. A poster that moves costs more than the whole program.
+let resting = false, restTimer = 0
+function rest(on) {
+  if (resting === on) return
+  resting = on
+  document.body.classList.toggle('resting', on)
+  document.querySelectorAll('.poster > img').forEach(e => e.redo())
+}
+function lively() {
+  clearTimeout(restTimer)
+  restTimer = setTimeout(rest, 20_000, true)
+  rest(false)
+}
+for (const w of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'focus']) addEventListener(w, lively, { passive: true })
+addEventListener('blur', () => { clearTimeout(restTimer); rest(true) })
+lively()
+
 // ---- posters ----
 
 const make = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e }
@@ -152,7 +172,8 @@ function poster(r, from) {
   p.style.setProperty('--from', from)
   const art = make('img')
   art.alt = ''
-  art.src = picture(r)
+  art.src = picture(r, resting)
+  art.redo = () => art.src = picture(r, resting)
   art.draggable = false
   const words = make('div', '', 'words'), list = make('ul')
   words.append(make('div', r.state === 'mine' ? 'Tvoja verzija' : r.date, 'tag'), make('h1', r.version), make('h2', r.title), list)
@@ -362,8 +383,13 @@ function pour(to) { goal = to; if (!moving && Math.abs(goal - level) > .001) { m
 
 // ---- what is happening ----
 
+let heard = ''
 function update(v) {
+  const news = JSON.stringify([v.update, v.connected, v.guest])
+  if (news === heard) return // somebody has only moved their mouse
+  heard = news
   state = v.update || {}
+  pace(state.state !== 'loading')
   const key = [state.state === 'loading' ? 'offer' : state.state, state.version, v.connected].join()
   guest = v.guest
   if (key !== known) { known = key; load().catch(() => {}) }
@@ -439,6 +465,10 @@ function end() {
     setTimeout(() => close(), 4000)
   }
 }
+
+// Only an update in progress is worth hearing about more than once a second.
+let slow = false
+function pace(on) { if (slow !== on) { slow = on; ask('/pace', { slow: on }).catch(() => {}) } }
 
 async function listen() {
   try {

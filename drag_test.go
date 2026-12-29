@@ -191,7 +191,7 @@ func TestLabelPicture(t *testing.T) {
 		size int
 		text string
 		back [3]byte
-	}{{40, "Teodor", [3]byte{255, 90, 31}}, {40, "3 fajla, 12 MB", [3]byte{255, 255, 255}}, {90, "Đurđa", [3]byte{47, 155, 255}}, {20, "žćčšđ", [3]byte{200, 224, 42}}} {
+	}{{40, "Ana", [3]byte{255, 90, 31}}, {40, "3 fajla, 12 MB", [3]byte{255, 255, 255}}, {90, "Đurđa", [3]byte{47, 155, 255}}, {20, "žćčšđ", [3]byte{200, 224, 42}}} {
 		w, h, b := withTag(arrow(c.back, c.size), c.size, c.text, c.back, ink(c.back), [3]byte{255, 255, 255})
 		if w <= c.size || h < c.size || len(b) != w*h*4 {
 			t.Fatalf("%q is %d x %d with %d bytes", c.text, w, h, len(b))

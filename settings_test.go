@@ -110,7 +110,10 @@ func TestSettingsWindowGivesOrders(t *testing.T) {
 	if code, a := w.do("POST", "/search", "{}", nil); code != 400 || !strings.Contains(a, errNoRelease.Error()) {
 		t.Error(code, a)
 	}
-	for _, p := range []string{"/window", "/search"} {
+	if code, _ := w.do("POST", "/pace", `{"slow":true}`, nil); code != 200 {
+		t.Error("pace", code)
+	}
+	for _, p := range []string{"/window", "/search", "/pace"} {
 		if code, _ := w.do("POST", p, `{"id":5}`, func(r *http.Request) { r.Header.Del("X-Token") }); code != 403 || len(back) != 1 {
 			t.Errorf("%s works for strangers: %d", p, code)
 		}

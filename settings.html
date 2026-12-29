@@ -168,6 +168,8 @@ input::-webkit-inner-spin-button { display: none; }
 .side.right { --far: 80px; }
 ::view-transition-group(*) { animation-duration: .4s; animation-timing-function: cubic-bezier(.5, 0, .1, 1); }
 
+/* Nobody is looking: whatever would move for ever stands still. */
+.resting :is(.hot, #status i, .wave) { animation-play-state: paused; }
 @media (max-width: 1080px) {
   :root { --side: 26px; }
   #tabs { gap: 0; }
@@ -364,7 +366,7 @@ let pull = null // { at, x } while a mouse leans on it
 const view = { w: 1, h: 1, mid: 1, top: 0, foot: 1 } // the mice live between top and foot
 
 function pluck(at, force) {
-  if (calm.matches || now.paused || now.farPaused) return
+  if (calm.matches || resting || now.paused || now.farPaused) return
   for (let i = 1; i < N - 1; i++) speed[i] += force * Math.exp(-((i - at * (N - 1)) ** 2) / 9)
   wake()
 }
@@ -378,6 +380,7 @@ function swing() {
     }
     return 9
   }
+  if (resting) { bend.fill(0); speed.fill(0) }
   let energy = 0
   for (let turn = 0; turn < 2; turn++) {
     for (let i = 1; i < N - 1; i++) speed[i] = (speed[i] + .24 * (bend[i - 1] + bend[i + 1] - 2 * bend[i]) - .012 * bend[i]) * .955
@@ -514,7 +517,7 @@ function frame(t) {
   let moving = swing()
   drawString()
   for (const who of ['guest', 'me']) {
-    const p = people[who], g = plan[who], ease = k => calm.matches || p.x === 0 ? 1 : 1 - (1 - k) ** step
+    const p = people[who], g = plan[who], ease = k => calm.matches || resting || p.x === 0 ? 1 : 1 - (1 - k) ** step
     const before = p.x
     if (g.x !== undefined) {
       const k = ease(g.quick ? .32 : .15)
@@ -583,7 +586,24 @@ $('stage').addEventListener('pointermove', e => {
   if (lastX !== null && tab !== 'prelaz' && (lastX - view.mid) * (e.clientX - view.mid) < 0) pluck(e.clientY / view.h, Math.max(-9, Math.min(9, (e.clientX - lastX) * .25)))
   lastX = e.clientX
 })
-for (const w of ['pointermove', 'keydown', 'focus']) addEventListener(w, () => { awake = performance.now() + 40_000; if (tab !== 'sada') wake() }, { passive: true })
+// Everything rests when the window is not in front, or when nobody has touched
+// it for a while. The program itself costs far less than a picture that moves.
+let resting = false, restTimer = 0
+function rest(on) {
+  if (on !== resting) ask('/pace', { slow: on }).catch(() => {}) // the program reports once a second then
+  resting = on
+  body.classList.toggle('resting', on)
+  if (on) awake = 0
+}
+function lively() {
+  clearTimeout(restTimer)
+  restTimer = setTimeout(rest, 40_000, true)
+  rest(false)
+  awake = performance.now() + 40_000
+  if (tab !== 'sada') wake()
+}
+for (const w of ['pointermove', 'pointerdown', 'keydown', 'focus']) addEventListener(w, lively, { passive: true })
+addEventListener('blur', () => { clearTimeout(restTimer); rest(true) })
 
 // ---- the subjects ----
 
@@ -594,7 +614,7 @@ function choose(name, quiet) {
   $('desk').style.setProperty('--from', to < from ? -1 : 1)
   tab = name
   since = performance.now()
-  awake = since + 40_000
+  lively()
   for (const b of tabs) {
     const on = b.dataset.tab === name
     b.setAttribute('aria-selected', on)
@@ -904,6 +924,7 @@ async function start() {
   for (const id of heavy) $(id).value = saved[id]
   paint()
   choose('sada', true)
+  if (!document.hasFocus()) setTimeout(() => { if (!document.hasFocus()) rest(true) }, 5000)
   setTimeout(() => { body.classList.add('ready'); body.classList.remove('enter'); pluck(.45, 12) }, 750)
   listen()
 }
