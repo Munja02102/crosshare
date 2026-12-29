@@ -24,6 +24,14 @@ Pravila:
 
 Worktree koristi relativne putanje, pa preimenovanje foldera projekta ne kvari git.
 
+Iz korena `dev` znači i folder i granu, pa neke git komande odbiju da rade. Tada napiši `refs/heads/dev`.
+
+### GitHub
+
+- `gh` nije instaliran. Prijavu pamti Git Credential Manager (`credential.helperselector.selected` je `manager`).
+- Ako slanje javi „user interactivity has been disabled“, prijava je istekla, a komanda ne sme da otvori prozor. Pokreni isto slanje u Terminal panelu aplikacije i zamoli korisnika da se prijavi. Lozinku uvek unosi on.
+- Pre slanja proveri da `config.json`, ključ i pravi mejl nisu u komitima.
+
 ## Struktura
 
 | Fajl | Sadržaj |
@@ -118,7 +126,7 @@ go test .
 go build -trimpath -ldflags "-s -w -H windowsgui" -o crosshare.exe .
 ```
 
-`go test .` je bezbedan dok korisnik radi. Sledeća četiri **pomeraju miš i kucaju**, pa pitaj korisnika pre pokretanja i reci mu da ne dira računar:
+`go test .` je bezbedan dok korisnik radi. Traje oko 25 s, pa ga ubrzaj: izgradi test jednom (`go test -c`) i pusti dve grupe istovremeno, sa `-test.run` i `-test.skip`. Merenja kašnjenja i testove na desktopu ne puštaj istovremeno ni sa čim, jer računar ima samo dva jezgra (Celeron G5905T, UHD 610) i brojevi više ne važe. Sledeća četiri **pomeraju miš i kucaju**, pa pitaj korisnika pre pokretanja i reci mu da ne dira računar:
 
 ```powershell
 $env:CROSSHARE_DESKTOP_TEST='1'; go test -count=1 -v -run TestDesktop .       # oko 30 s
@@ -134,6 +142,14 @@ $env:CROSSHARE_UI_PREVIEW='1'; go test -count=1 -timeout 0 -v -run TestSettingsP
 ```
 
 `TestDesktop` ponekad padne na `CSChrome=wheel11`: Chrome jedan korak točkića prebroji kao dva. To nije greška programa. Ako padnu samo slučajevi lokalne osobe (`local 5/15`), verovatno je neko dirao miš: `TestDesktop` na kraju ispiše koliko je puta to primetio, pa ga ponovi. `CROSSHARE_UI_PREVIEW=alone` prikazuje prozor bez veze, `calm` bez fajlova i ažuriranja, a `versions` prozor Verzije. U skrivenom panelu pregledača animacije stoje, pa ga za proveru pokreta prvo prikaži.
+
+Slika stranice bez ijednog prozora pravi se Edge-om, sa adresom koju je ispisao pregled:
+
+```powershell
+& "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe" --headless=new --disable-gpu --hide-scrollbars --user-data-dir="$env:TEMP\cs-slika" --window-size=1184,841 --virtual-time-budget=3000 --force-prefers-reduced-motion --screenshot="$env:TEMP\slika.png" "ADRESA"
+```
+
+`--force-prefers-reduced-motion` preskače ulazne animacije, bez njega slika uhvati stranicu usred pokreta. Prozor koji program otvara iznutra je veliki oko 1184×841.
 
 Ažuriranje pravog programa se proba sa `-ldflags "-X main.build=1000"` (stariji) i `2000` (noviji).
 

@@ -23,6 +23,7 @@ Korisnik je 29.12.2026. javio da program radi, ali bez pojedinosti. Ovo još nij
 - **Preuzimanje verzija sa interneta** (GitHub), za kad računari nisu u istoj mreži. Traži nalog korisnika i njegov izričit pristanak.
 
 ## Prebacivanje programa na drugi računar
+
 Pokrenut program ne može da se preseli: njegova memorija, otvoreni fajlovi i veza sa grafičkom kartom ostaju na računaru na kom je pokrenut. Sa dva monitora na jednom računaru program se i ne seli, samo se njegova slika crta na drugom mestu. Zato postoje dva puta. Drugi, živa slika prozora, napravljen je u verziji 1.7 (`mirror.go`).
 
 ### Predaja, bez slike

@@ -67,6 +67,7 @@ Nova verzija stiže na dva načina, i nijedan ne koristi internet:
 Ako uključiš **Ažuriraj sam kad niko ne radi**, program se ažurira sam, tek kad minut niko ne koristi miš i tastaturu i nijedan fajl se ne prenosi. **Vrati prethodnu** te vraća na onu pre poslednjeg ažuriranja i isključuje automatsko preuzimanje.
 
 Ovo radi tek kad oba računara jednom dobiju verziju 1.5, pa je prvi put kopiraj ručno.
+
 ## Podešavanja
 
 Klikni na ikonu pored sata, pa na **Podešavanja**. Prozor koristi Edge, koji dolazi uz Windows, i dostupan je samo sa ovog računara dok je otvoren.
@@ -120,7 +121,7 @@ Sve se čuva u `config.json` pored `crosshare.exe`. Možeš da ga menjaš i ruč
 
 Windows ima samo jedan pravi kursor i jedan prozor u fokusu. CrosShare hvata miš i tastaturu oba korisnika i pozajmljuje fokus i kursor onome kome trebaju. Unos drugog za to vreme čeka u redu, obično samo trenutak.
 
-Program je napisan u Go-u i nema spoljnih zavisnosti. Izgradnja:
+Program je napisan u Go-u (verzija je u `go.mod`) i nema spoljnih zavisnosti. Na GitHub-u je samo kod, bez gotovog `.exe` fajla i bez `config.json`. Izgradnja:
 
 ```powershell
 go build -trimpath -ldflags "-s -w -H windowsgui" -o crosshare.exe .
