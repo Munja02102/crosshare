@@ -3,6 +3,7 @@
 package win
 
 import (
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -353,10 +354,24 @@ func CursorPos() Point {
 
 func metric(i int) int32 { r, _, _ := pGetSystemMetrics.Call(uintptr(i)); return int32(r) }
 
+// VirtualScreen is the desktop on all monitors. Every move of the mouse asks for
+// it, so it is kept for a moment.
 func VirtualScreen() Rect {
+	if s := lastScreen.Load(); s != nil && time.Since(s.at) < 200*time.Millisecond {
+		return s.r
+	}
 	x, y := metric(76), metric(77)
-	return Rect{x, y, x + metric(78), y + metric(79)}
+	s := &screen{Rect{x, y, x + metric(78), y + metric(79)}, time.Now()}
+	lastScreen.Store(s)
+	return s.r
 }
+
+type screen struct {
+	r  Rect
+	at time.Time
+}
+
+var lastScreen atomic.Pointer[screen]
 
 // DPIAware makes all coordinates real pixels on every monitor.
 func DPIAware() { pSetDpiCtx.Call(^uintptr(3)) }

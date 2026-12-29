@@ -292,7 +292,7 @@ func (t *transfers) active() (out []map[string]any) {
 
 func (t *transfers) sendTree(id uint32, top string, moved *progress) error {
 	base := filepath.Dir(top)
-	buf := make([]byte, 256<<10)
+	buf := append(tagged(id, nil), make([]byte, 256<<10)...) // the number of the offer goes before every part
 	return filepath.WalkDir(top, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -318,9 +318,9 @@ func (t *transfers) sendTree(id uint32, top string, moved *progress) error {
 		}
 		defer f.Close()
 		for {
-			n, err := f.Read(buf)
+			n, err := f.Read(buf[4:])
 			if n > 0 {
-				if err := t.send(frame{msgData, tagged(id, buf[:n])}); err != nil {
+				if err := t.send(frame{msgData, buf[:4+n]}); err != nil {
 					return err
 				}
 				moved.add(n)

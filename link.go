@@ -18,6 +18,7 @@ import (
 	"math/big"
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -148,14 +149,23 @@ func writeFrames(w io.Writer, fs ...frame) error {
 	for _, f := range fs {
 		n += 5 + len(f.body)
 	}
-	b := make([]byte, 0, n)
+	buf := packing.Get().(*[]byte)
+	b := slices.Grow((*buf)[:0], n)
 	for _, f := range fs {
 		b = binary.BigEndian.AppendUint32(b, uint32(len(f.body)))
 		b = append(append(b, f.typ), f.body...)
 	}
 	_, err := w.Write(b)
+	if cap(b) <= 1<<20 { // a whole program or a large picture is rare, so it is not kept
+		*buf = b
+		packing.Put(buf)
+	}
 	return err
 }
+
+// packing holds the memory in which messages are put together. Without it, every
+// megabyte of a file would need three more for a moment.
+var packing = sync.Pool{New: func() any { return new([]byte) }}
 
 func isWindowMove(f frame) bool {
 	return f.typ == msgWindowIn && len(f.body) == windowInSize && f.body[12] == byte(evMove)
@@ -163,7 +173,11 @@ func isWindowMove(f frame) bool {
 
 func (w *wire) read() (frame, error) { return readFrame(w.r) }
 
-func readFrame(r io.Reader) (frame, error) {
+func readFrame(r io.Reader) (frame, error) { return readFrameInto(r, nil) }
+
+// readFrameInto puts parts of files into data, if it is there. They are written
+// to the disk before the next message is read. All other messages may be kept.
+func readFrameInto(r io.Reader, data *[]byte) (frame, error) {
 	var h [5]byte
 	if _, err := io.ReadFull(r, h[:]); err != nil {
 		return frame{}, err
@@ -172,7 +186,13 @@ func readFrame(r io.Reader) (frame, error) {
 	if n > maxFrame {
 		return frame{}, fmt.Errorf("prevelika poruka: %d", n)
 	}
-	b := make([]byte, n)
+	var b []byte
+	if data != nil && h[4] == msgData {
+		*data = slices.Grow((*data)[:0], int(n))
+		b = (*data)[:n]
+	} else {
+		b = make([]byte, n)
+	}
 	_, err := io.ReadFull(r, b)
 	return frame{h[4], b}, err
 }
@@ -745,8 +765,9 @@ func (l *link) serve(s *session) {
 	go s.ctrl.pump()
 	go func() {
 		defer s.close()
+		var data []byte
 		for {
-			f, err := s.bulk.read()
+			f, err := readFrameInto(s.bulk.r, &data)
 			if err != nil {
 				return
 			}

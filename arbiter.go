@@ -1000,16 +1000,19 @@ func (a *arbiter) next() (user, event, bool) {
 func (a *arbiter) run() {
 	runtime.LockOSThread()
 	win.PrioritizeThread(win.PriorityHigh)
-	tick := time.NewTicker(50 * time.Millisecond) // re-checks people who were blocked
-	defer tick.Stop()
 	for {
 		a.mu.Lock()
 		u, e, ok := a.next()
+		blocked := len(a.p[local].queue)+len(a.p[remote].queue) > 0
 		a.mu.Unlock()
 		if !ok {
+			if !blocked { // most of the time: nothing runs until somebody does something
+				<-a.wake
+				continue
+			}
 			select {
 			case <-a.wake:
-			case <-tick.C:
+			case <-time.After(50 * time.Millisecond): // perhaps they may go on now
 			}
 			continue
 		}
