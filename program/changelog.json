@@ -1,5 +1,15 @@
 [
   {
+    "version": "3.1",
+    "paint": "me",
+    "date": "29.12.2026.",
+    "title": "Bez čekanja na red",
+    "items": [
+      {"kind": "popravljeno", "text": "Prozori se brzo smenjuju dok oboje kucate, i kad se program sam pokrene posle ažuriranja ili sa računarom."},
+      {"kind": "bolje", "text": "Ako Windows to ne dozvoli, program ti kaže u konzoli."}
+    ]
+  },
+  {
     "version": "3.0",
     "paint": "black",
     "date": "29.12.2026.",

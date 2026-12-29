@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800"><style>
+#a,#b{animation:front 3.2s infinite cubic-bezier(.4,0,.2,1)}
+#b{animation-name:back}
+#x,#y{animation:lit 3.2s infinite}
+#y{animation-name:dim}
+.k{animation:type 1.6s infinite steps(1)}
+.k2{animation:type 1.6s infinite steps(1);animation-delay:-.8s}
+@keyframes front{0%,40%{transform:translate(120px,190px)}50%,90%{transform:translate(120px,214px)}100%{transform:translate(120px,190px)}}
+@keyframes back{0%,40%{transform:translate(300px,404px)}50%,90%{transform:translate(300px,380px)}100%{transform:translate(300px,404px)}}
+@keyframes lit{0%,42%{opacity:1}50%,92%{opacity:.35}100%{opacity:1}}
+@keyframes dim{0%,42%{opacity:.35}50%,92%{opacity:1}100%{opacity:.35}}
+@keyframes type{0%,50%{opacity:1}51%,100%{opacity:0}}
+</style><g id="a"><g id="x"><rect width="380" height="230" rx="30" fill="#fff" stroke="#15171c" stroke-width="10"/><path d="M5 30A25 25 0 0 1 30 5H350A25 25 0 0 1 375 30V52H5Z" fill="#15171c"/><path d="M42 104h180M42 144h104" stroke="#15171c" stroke-width="16" stroke-linecap="round"/><path class="k" d="M176 126v36" stroke="{guest}" stroke-width="12" stroke-linecap="round"/></g></g><g id="b"><g id="y"><rect width="380" height="230" rx="30" fill="{guest}" stroke="#15171c" stroke-width="10"/><path d="M5 30A25 25 0 0 1 30 5H350A25 25 0 0 1 375 30V52H5Z" fill="#15171c"/><path d="M42 104h130M42 144h200" stroke="#15171c" stroke-width="16" stroke-linecap="round"/><path class="k2" d="M272 126v36" stroke="#fff" stroke-width="12" stroke-linecap="round"/></g></g></svg>
