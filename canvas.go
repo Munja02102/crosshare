@@ -51,8 +51,34 @@ func roundRect(x, y, w, h, r float64) distance {
 	}
 }
 
+// round paints a rectangle with round corners. Only its edge needs the distance;
+// the inside is all one colour.
 func (c *canvas) round(x, y, w, h, r float64, col [3]byte) {
-	c.fill(x, y, x+w, y+h, roundRect(x, y, w, h, r), nil, col)
+	d := roundRect(x, y, w, h, r)
+	for py := max(int(y)-1, 0); py < min(int(y+h)+2, c.h); py++ {
+		fy := float64(py) + .5
+		from, to := 0, 0 // the solid part of this row
+		if fy > y+1 && fy < y+h-1 {
+			in := 1.0
+			if fy < y+r || fy > y+h-r {
+				in = r + 1
+			}
+			from, to = max(int(math.Ceil(x+in)), 0), min(int(x+w-in), c.w)
+		}
+		for px := max(int(x)-1, 0); px < min(int(x+w)+2, c.w); px++ {
+			if px == from && to > from {
+				row := c.px[(py*c.w+from)*4 : (py*c.w+to)*4]
+				for i := 0; i < len(row); i += 4 {
+					row[i], row[i+1], row[i+2], row[i+3] = col[2], col[1], col[0], 255
+				}
+				px = to - 1
+				continue
+			}
+			if a := min(max(.5-d(float64(px)+.5, fy), 0), 1); a > 0 {
+				c.dot(px, py, col, a)
+			}
+		}
+	}
 }
 
 // polygon is the distance from the edge of a closed line.
@@ -78,12 +104,17 @@ func polygon(pts [][2]float64) distance {
 
 var arrowShape = [][2]float64{{0, 0}, {0, 17}, {4, 13.2}, {6.8, 19.6}, {9.6, 18.4}, {6.9, 12.2}, {12.2, 12.2}}
 
-func (c *canvas) arrow(x, y, k float64, clip distance, col [3]byte) {
+// arrow draws a mouse. Its light edge may be left out with edge = 0.
+func (c *canvas) arrow(x, y, k, edge float64, col [3]byte) {
 	pts := make([][2]float64, len(arrowShape))
 	for i, p := range arrowShape {
 		pts[i] = [2]float64{x + p[0]*k, y + p[1]*k}
 	}
-	c.fill(x, y, x+12.2*k, y+19.6*k, polygon(pts), clip, col)
+	d := polygon(pts)
+	if edge > 0 {
+		c.fill(x-edge, y-edge, x+12.2*k+edge, y+19.6*k+edge, func(x, y float64) float64 { return d(x, y) - edge }, nil, white)
+	}
+	c.fill(x, y, x+12.2*k, y+19.6*k, d, nil, col)
 }
 
 // The two faces of the program: signs for everything large, the ordinary

@@ -30,16 +30,16 @@ type panelActions struct {
 
 const (
 	panelW    = 360.0 // in units of 1/96 inch, like all sizes here
-	panelH    = 420.0
-	panelMap  = 168.0
-	panelTick = 40 // milliseconds between pictures
+	panelH    = 440.0
+	panelMap  = 188.0
+	panelTick = 10 // milliseconds between pictures; Windows makes it about 16
 	panelOpen = 170 * time.Millisecond
 )
 
 type tile struct{ x, y, w, h float64 }
 
 // The order is also that of the keyboard.
-var panelTiles = [...]tile{{16, 184, 328, 92}, {16, 288, 158, 64}, {186, 288, 158, 64}, {16, 366, 158, 40}, {186, 366, 158, 40}}
+var panelTiles = [...]tile{{16, 204, 328, 92}, {16, 308, 158, 64}, {186, 308, 158, 64}, {16, 386, 158, 40}, {186, 386, 158, 40}}
 
 const (
 	tileVersions = iota
@@ -67,9 +67,12 @@ type panel struct {
 	open     bool
 	opened   time.Time
 	closed   time.Time
-	x, y     int32 // resting place
-	focus    int   // chosen with the keyboard, or -1
-	people   [2][2]float64
+	x, y     int32         // resting place
+	focus    int           // chosen with the keyboard, or -1
+	people   [2][2]float64 // where their arrows are drawn, still on the way to where they are
+	speed    [2]float64    // of the arrows, to the right
+	last     time.Time     // when the map was drawn
+	frame    *canvas
 	still    *canvas // everything but the map
 	stillKey string  // what it shows
 }
@@ -125,7 +128,7 @@ func (p *panel) toggle(near win.Point) {
 	p.x = min(max(near.X-w/2, area.Left+gap), area.Right-w-gap)
 	p.y = min(max(near.Y-h-gap, area.Top+gap), area.Bottom-h-gap)
 	p.open, p.opened, p.focus = true, time.Now(), -1
-	p.people = [2][2]float64{}
+	p.people, p.speed, p.last = [2][2]float64{}, [2]float64{}, time.Time{}
 	p.draw()
 	win.Show(p.hwnd, 5)
 	win.Front(p.hwnd)
@@ -204,20 +207,22 @@ var (
 // picture draws the panel. at is how long it has been open, in seconds.
 func (p *panel) picture(s panelState, hover int, at float64) *canvas {
 	k := p.k
-	c := newCanvas(int(panelW*k), int(panelH*k))
-	whole := roundRect(0, 0, panelW*k, panelH*k, 24*k)
+	if p.frame == nil {
+		p.frame = newCanvas(int(panelW*k), int(panelH*k))
+	}
+	c := p.frame
 	if key := fmt.Sprint(hover, p.focus, s.Paused, s.Update, s.Version, s.Their); p.still == nil || p.stillKey != key {
-		p.still, p.stillKey = p.drawTiles(s, hover, whole), key
+		p.still, p.stillKey = p.drawTiles(s, hover), key
 	}
 	copy(c.px, p.still.px)
-	p.drawMap(c, s, at, whole)
+	p.drawMap(c, s, at)
 	return c
 }
 
-func (p *panel) drawTiles(s panelState, hover int, whole distance) *canvas {
+func (p *panel) drawTiles(s panelState, hover int) *canvas {
 	k := p.k
 	c := newCanvas(int(panelW*k), int(panelH*k))
-	c.fill(0, 0, panelW*k, panelH*k, whole, nil, black)
+	c.round(0, 0, panelW*k, panelH*k, 24*k, black)
 	for i, t := range panelTiles {
 		back, front := grey, white
 		if i >= tileConsole {
@@ -269,8 +274,10 @@ func (p *panel) drawTiles(s panelState, hover int, whole distance) *canvas {
 	return c
 }
 
-// drawMap shows the two monitors, with everybody where they are now.
-func (p *panel) drawMap(c *canvas, s panelState, at float64, whole distance) {
+// drawMap shows the two monitors, with everybody where they are now. The names
+// lie above the arrows and the state of the connection below them, so nothing
+// ever walks over anything else.
+func (p *panel) drawMap(c *canvas, s panelState, at float64) {
 	k := p.k
 	w, h, mid := panelW*k, panelMap*k, panelW*k/2
 	theirs := s.Their
@@ -283,68 +290,79 @@ func (p *panel) drawMap(c *canvas, s panelState, at float64, whole distance) {
 		mine = 1
 		colors[0], colors[1] = colors[1], colors[0]
 	}
-	bend := 5.0
 	wall := s.Paused || s.FarPaused
-	if wall {
-		bend = 0
-	}
-	rows := make([]float64, int(h)+4)
-	for i := range rows {
-		y := float64(i) + .5
-		rows[i] = mid + bend*k*math.Sin(y/(21*k)+at*2.1)*math.Sin(math.Pi*y/h)
-	}
-	seam := func(y float64) float64 { return rows[min(int(y), len(rows)-1)] }
-	top := func(x, y float64) float64 { // only the corners are round
-		if r := 25 * k; y > r || x > r && x < w-r {
-			return y - h
-		}
-		return max(whole(x, y), y-h)
-	}
-	sides := [2]distance{
-		func(x, y float64) float64 { return max(top(x, y), x-seam(y)) },
-		func(x, y float64) float64 { return max(top(x, y), seam(y)-x) },
-	}
-	c.fill(0, 0, mid+8*k, h, sides[0], nil, colors[0])
-	c.fill(mid-8*k, 0, w, h, sides[1], nil, colors[1])
 
-	// The two arrows, a darker shade at home and their own colour as guests.
+	now := time.Now()
+	ease := 1 - math.Exp(-min(now.Sub(p.last).Seconds(), .1)*9)
+	p.last = now
+	const size = 2.7 // of the arrows
+	var half [2]int  // on which monitor everybody is
 	for who := range 2 {
 		home, pos, away := mine, s.Me, s.Away
 		if who == 1 {
 			home, pos, away = 1-mine, s.Them, s.Present
 			if !away {
-				pos = [2]float64{.5, .4} // nobody tells us where they are at home
+				pos = [2]float64{.5, .5} // nobody tells us where they are at home
 			}
 		}
-		half := home
+		half[who] = home
 		if away {
-			half = 1 - home
+			half[who] = 1 - home
 		}
-		goal := [2]float64{(float64(half) + .1 + pos[0]*.5) * mid, (.2 + pos[1]*.45) * h}
+		goal := [2]float64{(float64(half[who])*panelW/2 + 22 + pos[0]*(panelW/2-44-12.2*size)) * k, (60 + pos[1]*32) * k}
 		q := &p.people[who]
 		if q[0] == 0 {
 			*q = goal
 		}
+		p.speed[who] = (goal[0] - q[0]) * ease
 		for i := range q {
-			q[i] += (goal[i] - q[i]) * .25
-		}
-		for side := range 2 {
-			col := colors[home]
-			if side == home {
-				col = mixColor(ink(col), col, .15)
-			} else if ink(col) != ink(colors[side]) {
-				col = mixColor(col, colors[side], .4)
-			}
-			c.arrow(q[0], q[1], 5.6*k, sides[side], col)
+			q[i] += (goal[i] - q[i]) * ease
 		}
 	}
 
-	line := 2.0
+	// The edge between them gives way where somebody goes through.
+	line := 2.0 * k
 	if wall {
-		line = 9
+		line = 9 * k
 	}
-	c.fill(mid-14*k, 0, mid+14*k, h, func(x, y float64) float64 { return max(top(x, y), math.Abs(x-seam(y))-line*k) }, nil, black)
+	for y := range int(h) {
+		fy := float64(y) + .5
+		seam := mid
+		if !wall {
+			seam += 2.5 * k * math.Sin(fy/(21*k)+at*2.1) * math.Sin(math.Pi*fy/h)
+			for who, q := range p.people {
+				dx, dy := (q[0]+5*k-mid)/(40*k), (fy-q[1]-24*k)/(26*k)
+				seam += min(max(p.speed[who]*3, -16*k), 16*k) * math.Exp(-dx*dx-dy*dy)
+			}
+		}
+		row, below := c.px[y*c.w*4:(y+1)*c.w*4], p.still.px[y*c.w*4:]
+		for x := range min(int(w), c.w) {
+			d := float64(x) + .5 - seam
+			col := colors[0]
+			if d > 0 {
+				col = colors[1]
+			}
+			if near := math.Abs(d) - line; near < .5 {
+				col = mixColor(col, black, min(near+.5, 1)*b2f(near > -.5))
+			}
+			a := int(below[x*4+3]) // the round corners
+			row[x*4], row[x*4+1], row[x*4+2], row[x*4+3] = byte(int(col[2])*a/255), byte(int(col[1])*a/255), byte(int(col[0])*a/255), byte(a)
+		}
+	}
 
+	// At home an arrow is a darker shade of its ground. Away it looks as it does
+	// on the real screen.
+	for who := 1; who >= 0; who-- {
+		home := mine
+		if who == 1 {
+			home = 1 - mine
+		}
+		q, col, edge := p.people[who], mixColor(ink(colors[home]), colors[home], .8), 0.0
+		if on := b2i(q[0]+5*k > mid); on != home {
+			col, edge = colors[home], 2*k
+		}
+		c.arrow(q[0], q[1], size*k, edge, col)
+	}
 	names := [2]string{s.Name, "Nema ga"}
 	if s.Connected {
 		names[1] = "Gost"
@@ -380,8 +398,15 @@ func (p *panel) drawMap(c *canvas, s panelState, at float64, whole distance) {
 	m := p.texts.get(status, faceText, int(14*k+.5))
 	pw := float64(m.w) + 28*k
 	c.round(mid-pw/2, h-32*k, pw, 32*k, 14*k, black)
-	c.fill(mid-pw/2, h-14*k, mid+pw/2, h, func(x, y float64) float64 {
-		return max(math.Abs(x-mid)-pw/2, h-14*k-y, y-h)
-	}, nil, black)
+	c.round(mid-pw/2, h-14*k, pw, 14*k, 0, black)
 	c.text(p.texts, mid, h-26*k, status, faceText, 14*k, 300*k, .5, white)
 }
+
+func b2i(on bool) int {
+	if on {
+		return 1
+	}
+	return 0
+}
+
+func b2f(on bool) float64 { return float64(b2i(on)) }

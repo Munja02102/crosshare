@@ -5,6 +5,7 @@ import (
 	"compress/flate"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"hash/crc32"
 	"io"
 	"os"
@@ -507,6 +508,8 @@ type shown struct {
 	last       win.Point
 	menus      map[uint64]*shownMenu
 	asked      [2]int32 // the size we have asked for last
+	strip      *canvas  // as it was drawn last
+	stripKey   string   // what it shows
 }
 
 type shownMenu struct {
@@ -972,22 +975,21 @@ func (s *shown) paint() {
 	if !s.live {
 		tall = min(h, t+int32(190*s.h.k))
 	}
-	c := stripPicture(s.h.text, int(max(w, 1)), int(max(tall, 1)), s.h.k, s.name, s.title, s.color, !s.live)
+	// Windows asks for it again and again while the window is moved about.
+	if key := fmt.Sprint(w, tall, s.live, s.title); s.strip == nil || s.stripKey != key {
+		s.strip, s.stripKey = stripPicture(s.h.text, int(max(w, 1)), int(max(tall, 1)), s.h.k, s.name, s.title, s.color, !s.live), key
+	}
+	c := s.strip
 	win.Paint(s.hwnd, int32(c.w), int32(c.h), c.px, s.color)
 }
 
 func stripPicture(t texts, w, h int, k float64, name, title string, color [3]byte, poster bool) *canvas {
 	c := newCanvas(w, h)
-	for i := 0; i < len(c.px); i += 4 {
-		c.px[i], c.px[i+1], c.px[i+2], c.px[i+3] = color[2], color[1], color[0], 255
-	}
+	c.round(-9, -9, float64(w)+18, float64(h)+18, 0, color)
 	on := ink(color)
 	strip, wide := 34*k, float64(w)
-	box := func(x0, x1 float64, col [3]byte) {
-		c.fill(x0, 0, x1, strip, func(x, y float64) float64 { return max(x0-x, x-x1, y-strip) }, nil, col)
-	}
 	back := wide - 104*k
-	box(back, wide, black)
+	c.round(back, -9, 104*k+9, strip+9, 0, black)
 	// An arrow that leads home, then the word.
 	c.fill(back+14*k, 0, back+32*k, strip, polygon([][2]float64{{back + 14*k, 17 * k}, {back + 24*k, 9 * k}, {back + 24*k, 14.5 * k}, {back + 32*k, 14.5 * k}, {back + 32*k, 19.5 * k}, {back + 24*k, 19.5 * k}, {back + 24*k, 25 * k}}), nil, color)
 	c.text(t, back+40*k, 4*k, "VRATI", faceSign, 23*k, 60*k, 0, white)
@@ -1012,15 +1014,6 @@ func fit(t texts, s, face string, size, room float64) string {
 	if len(r) == 0 || float64(t.get(s, face, int(size+.5)).w) <= room && len(r) < 150 {
 		return s
 	}
-	lo, hi := 0, min(len(r), 150)
-	for lo < hi {
-		n := (lo + hi + 1) / 2
-		w, _, _ := win.TextMask(string(r[:n])+"…", face, int(size+.5))
-		if w > 0 && float64(w) <= room {
-			lo = n
-		} else {
-			hi = n - 1
-		}
-	}
-	return string(r[:lo]) + "…"
+	n := win.TextFit(string(r[:min(len(r), 150)]), face, int(size+.5), int(room)-t.get("…", face, int(size+.5)).w)
+	return strings.TrimRight(string(r[:min(n, len(r))]), " ") + "…"
 }

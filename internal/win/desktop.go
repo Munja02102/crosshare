@@ -82,6 +82,7 @@ var (
 	pGetMonitorInfo    = user32.NewProc("GetMonitorInfoW")
 	pCreateFont        = gdi32.NewProc("CreateFontW")
 	pGetTextExtent     = gdi32.NewProc("GetTextExtentPoint32W")
+	pGetTextExtentEx   = gdi32.NewProc("GetTextExtentExPointW")
 	pTextOut           = gdi32.NewProc("TextOutW")
 	pSetTextColor      = gdi32.NewProc("SetTextColor")
 	pSetBkMode         = gdi32.NewProc("SetBkMode")
@@ -125,6 +126,24 @@ func TextMask(text, face string, height int) (w, h int, cover []byte) {
 		cover[i] = src[i*4+1]
 	}
 	return w, h, cover
+}
+
+// TextFit says how many letters of a line fit into width pixels.
+func TextFit(text, face string, height, width int) int {
+	u, err := syscall.UTF16FromString(text)
+	if err != nil || len(u) < 2 || width <= 0 {
+		return 0
+	}
+	dc, _, _ := pCreateCompatibleDC.Call(0)
+	defer pDeleteDC.Call(dc)
+	font, _, _ := pCreateFont.Call(uintptr(-int32(height)), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 4, 0, uintptr(unsafe.Pointer(utf16(face))))
+	defer pDeleteObject.Call(font)
+	old, _, _ := pSelectObject.Call(dc, font)
+	defer pSelectObject.Call(dc, old)
+	var fits int32
+	var size Point
+	pGetTextExtentEx.Call(dc, uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)-1), uintptr(width), uintptr(unsafe.Pointer(&fits)), 0, uintptr(unsafe.Pointer(&size)))
+	return len([]rune(syscall.UTF16ToString(u[:min(max(int(fits), 0), len(u)-1)])))
 }
 
 // WorkArea is the part of a monitor that the taskbar leaves free.
