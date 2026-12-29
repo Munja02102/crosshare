@@ -240,7 +240,9 @@ func startNode(cfg config, acceptTest bool, learned func(address string)) (*node
 	if n.lockMS == 0 && !acceptTest { // left over from a run that was killed; during a test the real program may be running
 		n.lockMS = 200000 // the Windows default
 	}
-	win.SetForegroundLockTimeout(0)
+	if !win.SetForegroundLockTimeout(0) {
+		log.Print("Windows nije dozvolio brže prebacivanje između prozora, pa će kucanje u isto vreme biti sporije")
+	}
 
 	a := newArbiter(n.link.me.right)
 	n.arb = a

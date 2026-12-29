@@ -47,6 +47,10 @@ func TestMain(m *testing.M) {
 		time.Sleep(time.Duration(ms) * time.Millisecond)
 		os.Exit(code)
 	}
+	if f := os.Getenv("CROSSHARE_LOCK"); f != "" {
+		lockProbe(f)
+		return
+	}
 	if n := os.Getenv("CROSSHARE_HOLD"); n != "" {
 		hold(n)
 		return

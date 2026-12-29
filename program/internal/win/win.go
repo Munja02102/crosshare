@@ -204,9 +204,26 @@ func ForegroundLockTimeout() uint32 {
 }
 
 // SetForegroundLockTimeout changes it for this login session only (not saved).
+//
+// Windows refuses this to a program that may not come to the front, which is
+// every one that starts by itself: with Windows, or after an update. Whoever has
+// made the latest input may, so a key that means nothing helps.
 func SetForegroundLockTimeout(ms uint32) bool {
-	r, _, _ := pSystemParametersInfo.Call(0x2001, 0, uintptr(ms), 0)
-	return r != 0
+	set := func() bool {
+		r, _, _ := pSystemParametersInfo.Call(0x2001, 0, uintptr(ms), 0)
+		return r != 0
+	}
+	if set() {
+		return true
+	}
+	for range 5 {
+		Send(Key(VKMarker, 0, 0, Tag), Key(VKMarker, 0, KeyUp, Tag))
+		time.Sleep(2 * time.Millisecond) // the key has to arrive first
+		if set() {
+			return true
+		}
+	}
+	return false
 }
 
 // Activate gives h the foreground and waits until Windows reports it.

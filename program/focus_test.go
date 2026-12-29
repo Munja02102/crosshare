@@ -1,6 +1,12 @@
 package main
 
 import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -64,4 +70,38 @@ func TestClickOnABusyWindow(t *testing.T) {
 	if awaitClick(clicked, clicked, time.Second, func() win.HWND { return clicked }, nil) != 0 {
 		t.Error("a click in the window that is in front already")
 	}
+}
+
+// A program that starts by itself may still make Windows change windows without
+// delay. Windows gives the children of the program in front, and of Explorer,
+// rights that CrosShare does not have after an update, so this one is started by
+// a service. The delay has to be there before it starts, as it is when the old
+// version has just put it back.
+func TestFocusSettingIsNotRefused(t *testing.T) {
+	before := win.ForegroundLockTimeout()
+	defer win.SetForegroundLockTimeout(before)
+	if !win.SetForegroundLockTimeout(200000) {
+		t.Fatal("refused already here")
+	}
+	out := filepath.Join(t.TempDir(), "odgovor")
+	order := fmt.Sprintf(`$i = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ShowWindow=[uint16]0}
+(Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ProcessStartupInformation=$i; CommandLine='cmd.exe /c "set CROSSHARE_LOCK=%s&& "%s""'}).ReturnValue`, out, os.Args[0])
+	c := exec.Command("powershell", "-NoProfile", "-Command", order)
+	c.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000}
+	if b, err := c.Output(); err != nil || strings.TrimSpace(string(b)) != "0" {
+		t.Skipf("the service did not start it: %s, %v", b, err)
+	}
+	if !eventually(10*time.Second, func() bool { return content(out) != "" }) {
+		t.Fatal("no answer")
+	}
+	if got := content(out); got != "0" {
+		t.Errorf("Windows refused it, and the delay stayed at %s", got)
+	}
+}
+
+// lockProbe is that program. It says which delay is left.
+func lockProbe(out string) {
+	win.SetForegroundLockTimeout(0)
+	os.WriteFile(out+".tmp", []byte(fmt.Sprint(win.ForegroundLockTimeout())), 0o600)
+	os.Rename(out+".tmp", out)
 }
