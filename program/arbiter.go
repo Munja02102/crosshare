@@ -1321,8 +1321,10 @@ const (
 // started, comes forward late. Whoever looked too early would believe that the
 // person works in the old window, and send all their letters there. So if the
 // window has still not read the click, awaitClick returns it, and otherwise 0.
+// While one window gives way to the next, Windows says for a moment, or for as
+// long as the next one is busy, that nothing is in front. That is not an answer.
 func awaitClick(before, root win.HWND, limit time.Duration, front func() win.HWND, read func(win.HWND, time.Duration) bool) win.HWND {
-	changed := func() bool { now := front(); return now != before || now == root }
+	changed := func() bool { now := front(); return now != 0 && (now != before || now == root) }
 	if changed() {
 		return 0
 	}
@@ -1335,6 +1337,9 @@ func awaitClick(before, root win.HWND, limit time.Duration, front func() win.HWN
 	// It has read the click, so it is on its way, or does not want to come.
 	for end := time.Now().Add(15 * time.Millisecond); !changed() && time.Now().Before(end); {
 		time.Sleep(time.Millisecond)
+	}
+	if front() == 0 {
+		return root
 	}
 	return 0
 }

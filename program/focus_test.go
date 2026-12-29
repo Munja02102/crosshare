@@ -38,11 +38,19 @@ func TestClickOnABusyWindow(t *testing.T) {
 		want  win.HWND
 		most  time.Duration
 	}{
-		"came at once":              {at(0, clicked), nil, 0, 5 * ms},
-		"another window came":       {at(0, other), nil, 0, 5 * ms}, // a click that starts something
-		"came after a moment":       {at(30*ms, clicked), reads(30 * ms), 0, 60 * ms},
-		"came just after reading":   {at(38*ms, clicked), reads(30 * ms), 0, 70 * ms},
-		"still busy":                {at(time.Hour, clicked), reads(time.Hour), clicked, 130 * ms},
+		"came at once":            {at(0, clicked), nil, 0, 5 * ms},
+		"another window came":     {at(0, other), nil, 0, 5 * ms}, // a click that starts something
+		"came after a moment":     {at(30*ms, clicked), reads(30 * ms), 0, 60 * ms},
+		"came just after reading": {at(38*ms, clicked), reads(30 * ms), 0, 70 * ms},
+		"still busy":              {at(time.Hour, clicked), reads(time.Hour), clicked, 130 * ms},
+		"nothing in front meanwhile": {func() win.HWND {
+			if time.Since(start) < 40*ms {
+				return 0
+			}
+			return clicked
+		}, reads(35 * ms), 0, 70 * ms},
+		"nothing in front for long": {func() win.HWND { return 0 }, reads(20 * ms), clicked, 60 * ms},
+		"nothing in front, busy":    {func() win.HWND { return 0 }, reads(time.Hour), clicked, 130 * ms},
 		"does not want to be front": {at(time.Hour, clicked), reads(0), 0, 40 * ms},
 	} {
 		start = time.Now()

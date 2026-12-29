@@ -121,7 +121,7 @@ Putanje su iz `program/`, a one koje počinju kosom crtom iz korena:
 - U Podešavanjima `flood` prvo pusti boju preko monitora, pa tek onda `paint` promeni podlogu. Umanjeni posteri u Verzijama su zamrznuti (`frozen`), jer bi osam animacija trošilo više od velike.
 - Na monitorima svako ima svoj red: imena gore, miševi između `view.top` i `view.foot`, fajlovi na dnu. **Ništa što se pomera ne sme da pređe preko teksta ili kontrole.** Na to se korisnik izričito žalio. Isto važi za panel. Ko menja monitor, ide preko mosta.
 - Svaka animacija mora nešto da objasni. Novo podešavanje zato dobija i svoj deo u `acts`. **Kad prozor nije ispred, ili ga niko ne dira 40 s (Verzije 20 s), sve mora da miruje** (`rest`), a program mu se javlja jednom u sekundi (`/pace`). Verzija 2.0 je bez toga trošila 15% procesora. Svaka nova beskonačna animacija mora u pravilo `.resting`.
-- `awaitClick` čeka da kliknuti prozor dođe napred pre nego što se zapamti čiji je. Bez toga sva slova odu u pogrešan prozor kad je on spor.
+- `awaitClick` čeka da kliknuti prozor dođe napred pre nego što se zapamti čiji je. Bez toga sva slova odu u pogrešan prozor kad je on spor. Za to vreme `GetForegroundWindow` vraća 0, i to ne znači da se prozor promenio.
 - Spisak kopiranog i poruke nikad ne uzimaju fokus, jer on može da pripada drugom korisniku.
 - Ono što stigne sa drugog računara otvara pomoćni proces `-drag`, a nikad glavni, jer bi se inače otvorilo kao administrator. Programi se ne pokreću (`runsCode`), nego se samo pokažu.
 - `clipPart` vrste `partSecret` znači „ne pamti“. Lozinka ne sme u istoriju ni na jednom računaru, a u prozor ide samo početak teksta.

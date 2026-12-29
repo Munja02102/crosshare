@@ -11,7 +11,6 @@ Korisnik je 29.12.2026. javio da program radi, ali bez pojedinosti. Ovo još nij
 - pauza
 - preuzimanje verzije sa GitHub-a (Releases, od 2.1) na oba računara
 - sve iz verzije 3.0: prečice Ctrl+Alt+S, W i C, spisak kopiranog, povratak posle pada
-- da li je greška u kucanju zaista nestala. Verovatan uzrok je popravljen (`awaitClick`)
 - prevlačenje prozora: ukupno kašnjenje, drugi računar bez Intelove karte, monitori različite veličine teksta
 
 ## Ideje koje su predložene, a nisu izabrane
