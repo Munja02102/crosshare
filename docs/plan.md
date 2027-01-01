@@ -4,8 +4,8 @@ Kad se nešto završi, obriši ga odavde i opiši u README.md i CLAUDE.md.
 
 ## Gde smo stali (1.1.2027.)
 
-- Verzija **3.2** (rad bez administratora) je u grani `main`, ali **nije objavljena** na strani Releases, pa je programi ne povlače sami. Čeka da je korisnik proba. Na GitHub je poslat samo `main`, jer je korisnik tako tražio. Objavljuje se sa računara na kom je njegov `config.json`, jer se tu nalazi ključ za potpis.
-- Objavljena je verzija **3.1**.
+- Verzija **3.2** (rad bez administratora) je u grani `main` i na strani Releases, ali **bez potpisa** (`izdanje.json`) i bez oznake Latest, jer je objavljena sa računara na kom nema korisnikovog `config.json`. Zato se preuzima ručno, a programi sami i dalje vide 3.1. `release.ps1 -GitHub` za nju više ne radi, jer oznaka `v3.2` postoji. Da se završi: na računaru sa pravim `config.json` preuzmi **baš taj** `crosshare.exe` sa strane v3.2, pokreni `crosshare.exe -sign izdanje.json -config config.json`, dodaj `izdanje.json` na izdanje v3.2, pa ga tek onda označi kao Latest. Grana `dev` na GitHub-u zaostaje, jer je korisnik tražio da se šalje samo `main`.
+- Poslednja potpisana verzija je **3.1**.
 - Na računaru na kom se razvija radi 3.1. Korisnikov drug je na drugom računaru i ažurira se sam, sa GitHub-a. Koju verziju ima nije potvrđeno.
 - Verzija 2.2 je bila samo proba da drug prvi povuče verziju sa GitHub-a. Korisnik nije javio kako je prošla.
 - Stari repozitorijum `crosshare-verzije` je obrisan. Verzija 2.0 je tamo gledala, pa računar koji je ostao na 2.0 novu verziju dobija samo preko drugog računara ili ručno.
