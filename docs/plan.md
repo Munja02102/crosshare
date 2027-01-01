@@ -4,8 +4,7 @@ Kad se nešto završi, obriši ga odavde i opiši u README.md i CLAUDE.md.
 
 ## Gde smo stali (1.1.2027.)
 
-- Verzija **3.2** (rad bez administratora) je gotova u grani `dev`, ali **nije objavljena**. Čeka da je korisnik proba. Objavljuje se sa računara na kom je njegov `config.json`, jer se tu nalazi ključ za potpis.
-
+- Verzija **3.2** (rad bez administratora) je u grani `main`, ali **nije objavljena** na strani Releases, pa je programi ne povlače sami. Čeka da je korisnik proba. Na GitHub je poslat samo `main`, jer je korisnik tako tražio. Objavljuje se sa računara na kom je njegov `config.json`, jer se tu nalazi ključ za potpis.
 - Objavljena je verzija **3.1**.
 - Na računaru na kom se razvija radi 3.1. Korisnikov drug je na drugom računaru i ažurira se sam, sa GitHub-a. Koju verziju ima nije potvrđeno.
 - Verzija 2.2 je bila samo proba da drug prvi povuče verziju sa GitHub-a. Korisnik nije javio kako je prošla.
