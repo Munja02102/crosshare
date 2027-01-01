@@ -17,12 +17,19 @@ import (
 	"crosshare/internal/win"
 )
 
-// Starting together with Windows. The usual places for that, such as the Run
-// key, cannot start a program as administrator, so a scheduled task does it.
-// The task itself is the setting: nothing about it is kept in config.json.
+// Starting together with Windows. An ordinary program puts itself in the Run key
+// of the person who uses it, which needs no administrator. That key cannot start
+// a program as administrator, so a copy that runs as one makes a scheduled task
+// instead. Windows keeps the setting: nothing about it is in config.json.
+
+const (
+	runKey = `Software\Microsoft\Windows\CurrentVersion\Run`
+	// Here Task Manager notes what the person has switched off in its own list.
+	approvedKey = `Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run`
+)
 
 type autostart struct {
-	task      string // name in Task Scheduler
+	task      string // name in Task Scheduler and in the Run key
 	exe, args string
 }
 
@@ -62,9 +69,25 @@ func (a *autostart) definition(sid string) string {
 </Task>`, escapeXML(sid), escapeXML(a.exe), escapeXML(a.args))
 }
 
-// enabled reports whether the task exists and starts this copy of the program.
-func (a *autostart) enabled() bool {
-	b, err := os.ReadFile(filepath.Join(os.Getenv("SystemRoot"), "System32", "Tasks", a.task))
+func (a *autostart) command() string { return `"` + a.exe + `" ` + a.args }
+
+// enabled reports whether Windows starts this copy of the program.
+func (a *autostart) enabled() bool { return a.inRun() || a.inTask() }
+
+func (a *autostart) inRun() bool {
+	if !strings.EqualFold(win.UserText(runKey, a.task), a.command()) {
+		return false
+	}
+	off := win.UserValue(approvedKey, a.task) // an odd first byte means no
+	return len(off) == 0 || off[0]&1 == 0
+}
+
+func (a *autostart) taskFile() string {
+	return filepath.Join(os.Getenv("SystemRoot"), "System32", "Tasks", a.task)
+}
+
+func (a *autostart) inTask() bool {
+	b, err := os.ReadFile(a.taskFile())
 	if err != nil {
 		return false
 	}
@@ -82,14 +105,31 @@ func (a *autostart) enabled() bool {
 }
 
 func (a *autostart) set(on bool) error {
-	if !win.Elevated() {
-		return errors.New("pokreni CrosShare kao administrator da bi ovo promenio")
-	}
+	_, err := os.Stat(a.taskFile())
+	task := !errors.Is(err, os.ErrNotExist)
 	if !on {
-		if _, err := os.Stat(filepath.Join(os.Getenv("SystemRoot"), "System32", "Tasks", a.task)); errors.Is(err, os.ErrNotExist) {
+		if err := win.DeleteUserValue(runKey, a.task); err != nil {
+			return err
+		}
+		if !task {
 			return nil
 		}
+		if !win.Elevated() {
+			return errors.New("uključeno je dok je CrosShare radio kao administrator, pa ga još jednom tako pokreni i isključi")
+		}
 		return schtasks("/delete", "/tn", a.task, "/f")
+	}
+	if !win.Elevated() {
+		if a.inTask() {
+			return nil
+		}
+		if task { // both would start, and the second one would complain
+			return errors.New("Windows već pali CrosShare iz drugog foldera, kao administrator. Prvo ga tamo isključi")
+		}
+		if err := win.SetUserText(runKey, a.task, a.command()); err != nil {
+			return fmt.Errorf("Windows nije prihvatio izmenu: %w", err)
+		}
+		return win.DeleteUserValue(approvedKey, a.task)
 	}
 	me, err := osuser.Current()
 	if err != nil {
@@ -108,7 +148,10 @@ func (a *autostart) set(on bool) error {
 	if cerr := f.Close(); err != nil || cerr != nil {
 		return errors.Join(err, cerr)
 	}
-	return schtasks("/create", "/tn", a.task, "/xml", f.Name(), "/f")
+	if err := schtasks("/create", "/tn", a.task, "/xml", f.Name(), "/f"); err != nil {
+		return err
+	}
+	return win.DeleteUserValue(runKey, a.task) // the task does it now
 }
 
 func schtasks(args ...string) error {

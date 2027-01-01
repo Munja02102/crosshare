@@ -1,5 +1,18 @@
 [
   {
+    "version": "3.2",
+    "paint": "black",
+    "date": "1.1.2027.",
+    "title": "Bez administratora",
+    "items": [
+      {"kind": "novo", "text": "Program se pokreće običnim duplim klikom i može sam da se pali sa računarom, bez administratora."},
+      {"kind": "novo", "text": "Ako VPN, na primer GlobalProtect, zauzme lokalnu mrežu, u konzoli piše da je to razlog."},
+      {"kind": "bolje", "text": "Program se upali i kad mu je port zauzet, pa sam pozove drugi računar."},
+      {"kind": "bolje", "text": "Radi i iz foldera u koji sme da piše samo administrator."},
+      {"kind": "popravljeno", "text": "Ne mogu više da rade dve kopije, jedna obična i jedna kao administrator."}
+    ]
+  },
+  {
     "version": "3.1",
     "paint": "me",
     "date": "29.12.2026.",

@@ -553,7 +553,9 @@ func (u *updater) take(image []byte, want program) {
 func (u *updater) install(image []byte, want program) error {
 	fresh, old := u.exe+".new", u.exe+".old"
 	defer os.Remove(fresh)
-	if err := os.WriteFile(fresh, image, 0o755); err != nil {
+	if err := os.WriteFile(fresh, image, 0o755); errors.Is(err, os.ErrPermission) {
+		return errors.New("u folder programa sme da piše samo administrator; premesti crosshare.exe, na primer u Dokumente")
+	} else if err != nil {
 		return err
 	}
 	if err := u.check(fresh, want); err != nil {

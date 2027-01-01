@@ -2,9 +2,11 @@
 
 Kad se nešto završi, obriši ga odavde i opiši u README.md i CLAUDE.md.
 
-## Gde smo stali (29.12.2026.)
+## Gde smo stali (1.1.2027.)
 
-- Objavljena je verzija **3.1**. `main` i `dev` su isti, i ništa nije ostalo nedovršeno.
+- Verzija **3.2** (rad bez administratora) je gotova u grani `dev`, ali **nije objavljena**. Čeka da je korisnik proba. Objavljuje se sa računara na kom je njegov `config.json`, jer se tu nalazi ključ za potpis.
+
+- Objavljena je verzija **3.1**.
 - Na računaru na kom se razvija radi 3.1. Korisnikov drug je na drugom računaru i ažurira se sam, sa GitHub-a. Koju verziju ima nije potvrđeno.
 - Verzija 2.2 je bila samo proba da drug prvi povuče verziju sa GitHub-a. Korisnik nije javio kako je prošla.
 - Stari repozitorijum `crosshare-verzije` je obrisan. Verzija 2.0 je tamo gledala, pa računar koji je ostao na 2.0 novu verziju dobija samo preko drugog računara ili ručno.
@@ -14,6 +16,7 @@ Kad se nešto završi, obriši ga odavde i opiši u README.md i CLAUDE.md.
 
 Sve ovo prolazi u testovima na jednom računaru. Korisnik još nije izričito javio da radi na oba:
 
+- 3.2 uz uključen GlobalProtect, i paljenje sa Windowsom bez administratora posle prave prijave. Testovi na desktopu za 3.2 nisu pušteni
 - prečice Ctrl+Alt+S, W i C, i spisak kopiranog
 - kucanje u isto vreme posle popravke iz 3.0 (`awaitClick`) i 3.1 (fokus)
 - povratak na staru verziju ako nova padne. Važi za ažuriranja sa 3.0 na novije, a u pravom programu nikad nije bilo pada na kom bi se videlo

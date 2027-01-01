@@ -184,7 +184,7 @@ type node struct {
 	link   *link
 	clip   *clipboard
 	files  *transfers
-	ln     net.Listener
+	ln     net.Listener // nil if Windows does not give us the port
 	cancel context.CancelFunc
 	lockMS uint32
 	temp   string
@@ -212,6 +212,8 @@ type node struct {
 	big      *download
 	bigAsked map[*download]bool
 
+	warned bool // about a window with more rights; only watchUpdates uses it
+
 	statusMu sync.Mutex
 	status   func(connected bool)
 }
@@ -233,7 +235,8 @@ func startNode(cfg config, acceptTest bool, learned func(address string)) (*node
 		return nil, err
 	}
 	if n.ln, err = net.Listen("tcp", net.JoinHostPort(cfg.bind, strconv.Itoa(cfg.Port))); err != nil {
-		return nil, fmt.Errorf("port %d je zauzet ili nije dozvoljen: %w", cfg.Port, err)
+		// One direction is enough, so this computer can still connect to the other.
+		log.Printf("port %d je zauzet ili nije dozvoljen, pa drugi računar ne može da pozove ovaj, nego samo ovaj njega: %v", cfg.Port, err)
 	}
 	win.PrioritizeProcess()
 	n.lockMS = win.ForegroundLockTimeout()
@@ -356,7 +359,9 @@ func startNode(cfg config, acceptTest bool, learned func(address string)) (*node
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	n.cancel = cancel
-	go n.link.listen(n.ln)
+	if n.ln != nil {
+		go n.link.listen(n.ln)
+	}
 	go n.watchUpdates(ctx)
 	n.link.reached = n.reached
 	if cfg.Peer != "" {
@@ -394,12 +399,23 @@ func (n *node) watchUpdates(ctx context.Context) {
 			return
 		case <-t.C:
 		}
+		n.warnStronger()
 		n.up.look()
 		n.up.tell()
 		n.up.lookOnline()
 		if s := n.up.state(); n.autoUpdate.Load() && s.State == "offer" && s.Failed == "" && n.idle() {
 			n.up.accept()
 		}
+	}
+}
+
+// warnStronger says once why the other person cannot work in a window that runs
+// as administrator while this program does not.
+func (n *node) warnStronger() {
+	if !n.warned && n.link.session() != nil && win.Stronger(win.Foreground()) {
+		n.warned = true
+		log.Print("prozor koji je sada napred radi kao administrator, a CrosShare ne, pa drugi u njemu ne može da klikće i kuca, a miš iz njega ne prelazi preko ivice")
+		n.say("Ovaj prozor radi kao administrator. Dok je napred, miš ne prelazi na drugi ekran.")
 	}
 }
 
@@ -764,7 +780,9 @@ func (n *node) frame(f frame) {
 
 func (n *node) stop() {
 	n.cancel()
-	n.ln.Close()
+	if n.ln != nil {
+		n.ln.Close()
+	}
 	n.link.stop()
 	n.arb.stop()
 	n.wins.disconnected()
@@ -778,13 +796,43 @@ func configPath() string {
 	if err != nil {
 		return "config.json"
 	}
-	return filepath.Join(filepath.Dir(exe), "config.json")
+	own, err := os.UserCacheDir()
+	if err != nil {
+		return filepath.Join(filepath.Dir(exe), "config.json")
+	}
+	return configIn(filepath.Dir(exe), filepath.Join(own, "CrosShare"))
+}
+
+// configIn keeps the config next to the program. Where only an administrator may
+// write, such as in Program Files, it goes to the person's own folder instead,
+// together with what the config next to the program already says.
+func configIn(beside, own string) string {
+	here, there := filepath.Join(beside, "config.json"), filepath.Join(own, "config.json")
+	if writable(beside) || os.MkdirAll(own, 0o700) != nil {
+		return here
+	}
+	if _, err := os.Stat(there); errors.Is(err, os.ErrNotExist) {
+		if b, err := os.ReadFile(here); err == nil && os.WriteFile(there, b, 0o600) != nil {
+			return here
+		}
+	}
+	return there
+}
+
+func writable(folder string) bool {
+	f, err := os.CreateTemp(folder, "crosshare-*.tmp")
+	if err != nil {
+		return false
+	}
+	f.Close()
+	return os.Remove(f.Name()) == nil
 }
 
 func localIPs() (out []string) {
 	addrs, _ := net.InterfaceAddrs()
 	for _, a := range addrs {
-		if ip, ok := a.(*net.IPNet); ok && ip.IP.To4() != nil && ip.IP.IsPrivate() {
+		// A network of one address is a VPN, where the other computer is not.
+		if ip, ok := a.(*net.IPNet); ok && ip.IP.To4() != nil && ip.IP.IsPrivate() && !slices.Equal(ip.Mask, net.CIDRMask(32, 32)) {
 			out = append(out, ip.IP.String())
 		}
 	}

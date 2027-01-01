@@ -29,14 +29,28 @@ CrosShare spaja dva Windows računara koji stoje jedan pored drugog. Gurni miš 
 
 ## Pokretanje
 
-1. [Preuzmi `crosshare.exe`](https://github.com/Munja02102/crosshare/releases/latest) i stavi ga na oba računara. Na prvom ga pokreni kao administrator da napravi `config.json`, pa ga zatvori.
+1. [Preuzmi `crosshare.exe`](https://github.com/Munja02102/crosshare/releases/latest) i stavi ga na oba računara. Na prvom ga pokreni duplim klikom da napravi `config.json`, pa ga zaustavi.
 2. Kopiraj taj `config.json` na drugi računar. `key` mora biti isti na oba.
-3. Pokreni program kao administrator na oba. Računari se sami nađu u mreži i povežu.
+3. Pokreni program na oba, običnim duplim klikom. Administrator nije potreban. Računari se sami nađu u mreži i povežu.
 4. Klikni na ikonu pored sata, pa na **Podešavanja**. Ako dva monitora u prozoru nisu raspoređena kao vaši, pritisni **Zameni strane**.
 
 Ikona je siva dok čeka, a u boji kad se računari povežu.
 
-Oba računara i čekaju vezu i zovu drugi, na istom portu. Dovoljno je da veza prođe u jednom smeru.
+Oba računara i čekaju vezu i zovu drugi, na istom portu. Dovoljno je da veza prođe u jednom smeru. Zato program radi i ako na jednom računaru Windows pita za dozvolu za mrežu, a ti ne možeš da je daš, ili ako mu je tamo port zauzet.
+
+<details>
+<summary><b>Kad ipak treba administrator</b></summary>
+
+Windows ne dozvoljava običnom programu da klikće i kuca u prozorima koji rade kao administrator (Task Manager, neki instalacioni programi). Dok je takav prozor napred, drugi korisnik u njemu ne može da radi, a miš ne prelazi preko ivice. Program to jednom javi porukom. Ako ti to treba, pokreni CrosShare kao administrator, kao u starijim verzijama.
+
+</details>
+
+<details>
+<summary><b>Uz GlobalProtect ili drugi VPN</b></summary>
+
+CrosShare se pali i radi pored VPN-a, jer koristi samo lokalnu mrežu. Neki VPN-ovi preuzmu i lokalnu mrežu, i tada računari ne mogu da se povežu dok je on uključen. Kad program to prepozna, napiše u konzoli. CrosShare to ne zaobilazi: pristup lokalnoj mreži, ili sam program ako ga računar blokira, može da dozvoli samo onaj ko održava taj računar i VPN.
+
+</details>
 
 <details>
 <summary><b>Ako se računari ne povežu</b></summary>
@@ -114,11 +128,11 @@ Gore su dva monitora u bojama vaših miševa. Dok ste povezani, između njih je 
 - **Veza:** adresa, port, ključ i da li se računari sami nalaze.
 - **Program:** pokretanje sa računarom i ažuriranje.
 
-**CrosShare se pali sa računarom** pokreće program kao administrator čim se prijaviš u Windows, bez pitanja. Uključi ga na svakom računaru posebno. Važi za `crosshare.exe` iz kog je uključeno, pa ako premestiš folder, uključi ga ponovo.
+**CrosShare se pali sa računarom** pokreće program čim se prijaviš u Windows, bez pitanja i bez administratora. Ako ga uključiš dok CrosShare radi kao administrator, tako će se i paliti, a isključuje se takođe kao administrator. Uključi ga na svakom računaru posebno. Važi za `crosshare.exe` iz kog je uključeno, pa ako premestiš folder, uključi ga ponovo.
 
 Izmene se čuvaju same i važe odmah. Samo adresa, port i ključ čekaju dugme **Poveži ponovo**. Posle njih, i posle zamene strana, program se sam ponovo pokrene i otvori prozor.
 
-Sve se čuva u `config.json` pored `crosshare.exe`. Možeš da ga menjaš i ručno, ali tada sam ponovo pokreni program.
+Sve se čuva u `config.json` pored `crosshare.exe`. Ako u taj folder sme da piše samo administrator, čuva se u `%LOCALAPPDATA%\CrosShare`, a nove verzije ne mogu same da se instaliraju dok program ne premestiš. Možeš da ga menjaš i ručno, ali tada sam ponovo pokreni program.
 
 | Polje | Značenje |
 |---|---|
@@ -156,7 +170,7 @@ Sve se čuva u `config.json` pored `crosshare.exe`. Možeš da ga menjaš i ruč
 - Zvuk prevučenog prozora ostaje na njegovom računaru, a zaštićen video (Netflix) je crn. Windows 10 oko takvog prozora na njegovom ekranu crta žuti okvir. Igre često neće raditi.
 - Dok gost radi na tvom računaru, tvoj prevučen prozor na njegovom može samo da se gleda.
 - Prevlačenje prozora traži verziju 1.7 na oba računara. Slika ide preko grafičke karte. Ako karta to ne ume, radi procesor, pa je opterećenje veće.
-- U program pokrenut kao administrator fajl ne može da se spusti.
+- U program pokrenut kao administrator fajl ne može da se spusti, a drugi u njemu ne može da radi ako CrosShare nije pokrenut kao administrator.
 - Otvoreni meniji mogu da se zatvore kad drugi korisnik klikne ili kuca.
 - Oba korisnika u istom prozoru dele kursor za tekst.
 - UAC ekran, Ctrl+Alt+Del i zaključan ekran ne rade preko mreže. Igre često neće raditi istovremeno.

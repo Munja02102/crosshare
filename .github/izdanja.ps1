@@ -44,7 +44,8 @@ for ($i = $list.Count - 1; $i -ge 0; $i--) {
         $lines = @($v.items | Where-Object kind -eq $k | ForEach-Object { "- $($_.text)" })
         if ($lines) { $text += "### $($kinds[$k])", '', $lines, '' }
     }
-    $text += '---', '', 'Preuzmi `crosshare.exe` i pokreni ga kao administrator.'
+    $how = if ([version]$v.version -lt [version]'3.2') { 'pokreni ga kao administrator.' } else { 'pokreni ga. Administrator nije potreban.' }
+    $text += '---', '', "Preuzmi ``crosshare.exe`` i $how"
     $note = Join-Path $tmp "$tag.md"
     [IO.File]::WriteAllText($note, (($text | ForEach-Object { $_ }) -join "`n"))
     "$tag : $($v.title), $($files.Count) fajla, najnovija: $($i -eq 0)"

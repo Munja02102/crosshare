@@ -121,6 +121,9 @@ func main() {
 		return n.live().Guest, my, their
 	})
 	n.say, n.list = notes.show, copies.toggle
+	if n.ln == nil {
+		n.say(fmt.Sprintf("Port %d je zauzet. Povezivanje radi samo ako drugi računar može da se pozove.", cfg.Port))
+	}
 	pane := startPanel(func() panelState {
 		c := set.now()
 		my, _ := parseColor(c.MyColor)

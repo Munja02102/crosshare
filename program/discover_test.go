@@ -128,6 +128,50 @@ func TestBroadcastAddress(t *testing.T) {
 	}
 }
 
+// A VPN may take the local network over. Then it is no use to look for a mistake
+// in the address.
+func TestDetourThroughVPN(t *testing.T) {
+	var mine []netip.Prefix
+	for _, s := range []string{"127.0.0.1/8", "192.168.1.7/24", "10.8.0.5/32"} {
+		mine = append(mine, netip.MustParsePrefix(s))
+	}
+	for _, c := range []struct {
+		to, from string
+		want     bool
+	}{
+		{"192.168.1.9", "192.168.1.7", false}, // straight
+		{"192.168.1.9", "10.8.0.5", true},
+		{"192.168.2.9", "10.8.0.5", false}, // not a neighbour, so it has to go through something
+		{"10.8.0.5", "10.8.0.5", false},
+	} {
+		if got := detour(netip.MustParseAddr(c.to), netip.MustParseAddr(c.from), mine); got != c.want {
+			t.Errorf("from %s to %s: %v", c.from, c.to, got)
+		}
+	}
+	if throughVPN("127.0.0.1:23000") || throughVPN("nema") {
+		t.Error("this computer is not behind a VPN from itself")
+	}
+}
+
+// Another program has the port, but this computer can still call and be answered.
+func TestFinderWithoutItsPort(t *testing.T) {
+	taken, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer taken.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	port := taken.LocalAddr().(*net.UDPAddr).Port
+	f, err := startFinder(ctx, "correct-key-correct-key", [16]byte{1}, "127.0.0.1", port, func() bool { return false })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.conn.LocalAddr().(*net.UDPAddr).Port; got == port || got == 0 {
+		t.Error("it has port", got)
+	}
+}
+
 // The address in the config is dead, but the other computer has called.
 func TestFoundAddressConnects(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())

@@ -537,7 +537,11 @@ func (l *link) dialAny(ctx context.Context, addrs func() []string) {
 				continue
 			}
 			if err != nil {
-				if m := explain(err).Error(); m != last[addr] && ctx.Err() == nil && !l.busy() {
+				m := explain(err).Error()
+				if throughVPN(addr) {
+					m = "VPN (na primer GlobalProtect) preuzima lokalnu mrežu, pa drugi računar nije dostupan dok je VPN uključen; pristup lokalnoj mreži može da dozvoli samo onaj ko održava VPN"
+				}
+				if m != last[addr] && ctx.Err() == nil && !l.busy() {
 					last[addr] = m
 					log.Printf("ne mogu da se povežem na %s: %s (pokušavam ponovo, a i čekam da se drugi poveže)", addr, m)
 				}

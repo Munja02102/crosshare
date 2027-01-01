@@ -616,6 +616,28 @@ func Crashes(pid int, limit time.Duration) bool {
 	return syscall.GetExitCodeProcess(h, &code) == nil && code != 0
 }
 
+// Stronger reports whether a window belongs to a program with more rights than
+// this one. Windows then hides its input from us and does not let us click or
+// type in it.
+func Stronger(h HWND) bool {
+	_, pid := WindowThread(h)
+	return pid != 0 && !Elevated() && strongerProcess(pid)
+}
+
+func strongerProcess(pid uint32) bool {
+	p, err := syscall.OpenProcess(0x1000, false, pid) // ask about it
+	if err != nil {
+		return err == syscall.ERROR_ACCESS_DENIED
+	}
+	defer syscall.CloseHandle(p)
+	var t syscall.Token
+	if err := syscall.OpenProcessToken(p, syscall.TOKEN_QUERY, &t); err != nil {
+		return err == syscall.ERROR_ACCESS_DENIED
+	}
+	defer t.Close()
+	return elevated(t)
+}
+
 // Elevated reports whether this process runs as administrator.
 func Elevated() bool {
 	t, err := syscall.OpenCurrentProcessToken()
@@ -623,7 +645,11 @@ func Elevated() bool {
 		return false
 	}
 	defer t.Close()
+	return elevated(t)
+}
+
+func elevated(t syscall.Token) bool {
 	var on, n uint32
-	err = syscall.GetTokenInformation(t, 20, (*byte)(unsafe.Pointer(&on)), 4, &n)
+	err := syscall.GetTokenInformation(t, 20, (*byte)(unsafe.Pointer(&on)), 4, &n)
 	return err == nil && on != 0
 }

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	osuser "os/user"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -365,5 +366,55 @@ func TestSettingsPreview(t *testing.T) {
 			}
 			c.Close()
 		}
+	}
+}
+
+// Where only an administrator may write, the settings go to the person's folder.
+func TestConfigWithoutAdministrator(t *testing.T) {
+	free, own := t.TempDir(), filepath.Join(t.TempDir(), "CrosShare")
+	if got := configIn(free, own); got != filepath.Join(free, "config.json") {
+		t.Error("beside the program it would be", got)
+	}
+	if left, _ := os.ReadDir(free); len(left) != 0 {
+		t.Error("something was left behind", left)
+	}
+	if _, err := os.Stat(own); err == nil {
+		t.Error("the other folder was made for nothing")
+	}
+	if win.Elevated() {
+		t.Skip("an administrator may write everywhere")
+	}
+	locked := t.TempDir()
+	c := defaultConfig()
+	c.Key = "the-key-from-before"
+	if err := c.write(filepath.Join(locked, "config.json")); err != nil {
+		t.Fatal(err)
+	}
+	me, err := osuser.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("icacls", locked, "/deny", "*"+me.Uid+":(WD,AD)").CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	defer exec.Command("icacls", locked, "/remove:d", "*"+me.Uid).Run()
+	for range 2 {
+		got := configIn(locked, own)
+		if got != filepath.Join(own, "config.json") {
+			t.Fatal("in a locked folder it would be", got)
+		}
+		if c, err := readConfig(got); err != nil || c.Key != "the-key-from-before" {
+			t.Error("the key was not brought along", err)
+		}
+	}
+}
+
+func TestOneCopyOnly(t *testing.T) {
+	name := fmt.Sprintf(`Local\CrosShareTest%d`, os.Getpid())
+	if !win.SingleInstance(name) {
+		t.Fatal("it exists already")
+	}
+	if win.SingleInstance(name) {
+		t.Error("two copies")
 	}
 }

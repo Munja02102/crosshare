@@ -40,6 +40,45 @@ func TestAutostartSwitch(t *testing.T) {
 	}
 }
 
+// TestAutostartWithoutAdministrator uses the real Run key, under another name.
+func TestAutostartWithoutAdministrator(t *testing.T) {
+	if win.Elevated() {
+		t.Skip("an administrator gets a task instead")
+	}
+	a := &autostart{task: fmt.Sprintf("CrosShareTestRun%d", os.Getpid()), exe: `C:\Šta & kako\crosshare.exe`, args: `-config "C:\Šta & kako\config.json"`}
+	defer win.DeleteUserValue(runKey, a.task)
+	defer win.DeleteUserValue(approvedKey, a.task)
+	if a.enabled() {
+		t.Fatal("it exists already")
+	}
+	for range 2 {
+		if err := a.set(true); err != nil || !a.enabled() {
+			t.Fatal("not switched on", err)
+		}
+	}
+	if got, want := win.UserText(runKey, a.task), `"C:\Šta & kako\crosshare.exe" -config "C:\Šta & kako\config.json"`; got != want {
+		t.Errorf("Windows would run %s, not %s", got, want)
+	}
+	if (&autostart{task: a.task, exe: `C:\other.exe`, args: a.args}).enabled() {
+		t.Error("another program counts as this one")
+	}
+	// The person switches it off in Task Manager, and later on again here.
+	if err := win.SetUserText(approvedKey, a.task, "\u0003"); err != nil {
+		t.Fatal(err)
+	}
+	if a.enabled() {
+		t.Error("switched off in Task Manager, but shown as on")
+	}
+	if err := a.set(true); err != nil || !a.enabled() {
+		t.Error("it cannot be switched on again", err)
+	}
+	for range 2 {
+		if err := a.set(false); err != nil || a.enabled() {
+			t.Error("it is still on", err)
+		}
+	}
+}
+
 // TestAutostartTask makes a real task under another name, lets Windows run it
 // once to see that it gets the rights of an administrator, and deletes it.
 func TestAutostartTask(t *testing.T) {

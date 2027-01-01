@@ -49,6 +49,9 @@ type finder struct {
 // startFinder listens on the same port number as the program itself.
 func startFinder(ctx context.Context, secret string, node [16]byte, bind string, port int, wanted func() bool) (*finder, error) {
 	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.ParseIP(bind), Port: port})
+	if err != nil { // from any other port we cannot be called, but the answers still come
+		conn, err = net.ListenUDP("udp4", &net.UDPAddr{IP: net.ParseIP(bind)})
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -160,6 +163,43 @@ func broadcasts(port int) (out []netip.AddrPort) {
 		out = append(out, netip.AddrPortFrom(broadcastOf(p), uint16(port)))
 	}
 	return append(out, netip.AddrPortFrom(netip.AddrFrom4([4]byte{255, 255, 255, 255}), uint16(port)))
+}
+
+// detour reports whether what is meant for a computer on the same network leaves
+// through another one, as it does when a VPN takes the local network over.
+func detour(to, from netip.Addr, mine []netip.Prefix) bool {
+	near := false
+	for _, p := range mine {
+		if p.Bits() <= 30 && p.Contains(to) {
+			if p.Contains(from) {
+				return false
+			}
+			near = true
+		}
+	}
+	return near
+}
+
+// throughVPN asks Windows which way it would send something to addr. Nothing is
+// sent. The way is only looked at: whoever runs the VPN decides about it.
+func throughVPN(addr string) bool {
+	to, err := netip.ParseAddrPort(addr)
+	if err != nil {
+		return false
+	}
+	c, err := net.Dial("udp", addr)
+	if err != nil {
+		return false
+	}
+	defer c.Close()
+	var mine []netip.Prefix
+	addrs, _ := net.InterfaceAddrs()
+	for _, a := range addrs {
+		if p, err := netip.ParsePrefix(a.String()); err == nil {
+			mine = append(mine, p)
+		}
+	}
+	return detour(to.Addr().Unmap(), hostOf(c.LocalAddr()), mine)
 }
 
 func broadcastOf(p netip.Prefix) netip.Addr {

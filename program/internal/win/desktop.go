@@ -220,6 +220,9 @@ func className(h HWND) string {
 // SingleInstance returns false if another copy already holds the name.
 func SingleInstance(name string) bool {
 	h, _, err := pCreateMutex.Call(0, 0, uintptr(unsafe.Pointer(utf16(name))))
+	if h == 0 && err == syscall.Errno(5) { // the other copy runs as administrator and this one does not
+		return false
+	}
 	if err == syscall.Errno(183) {
 		syscall.CloseHandle(syscall.Handle(h)) // or the name would outlive the other copy
 		return false

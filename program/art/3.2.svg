@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800"><style>
+#s{animation:away 5s infinite cubic-bezier(.4,0,.2,1)}
+#k{animation:slide 5s infinite cubic-bezier(.4,0,.2,1)}
+#t{animation:on 5s infinite}
+#w{animation:lit 5s infinite}
+@keyframes away{0%,22%{transform:translate(0,0);opacity:1}40%,92%{transform:translate(0,-90px);opacity:0}100%{transform:translate(0,0);opacity:1}}
+@keyframes slide{0%,38%{transform:translate(0,0)}48%,92%{transform:translate(100px,0)}100%{transform:translate(0,0)}}
+@keyframes on{0%,40%{opacity:0}48%,92%{opacity:1}100%{opacity:0}}
+@keyframes lit{0%,48%{opacity:0}58%,92%{opacity:1}100%{opacity:0}}
+</style><rect x="170" y="190" width="460" height="300" rx="34" fill="#fff" stroke="#15171c" stroke-width="10"/><path d="M400 490v56M310 550h180" stroke="#15171c" stroke-width="16" stroke-linecap="round"/><rect id="w" x="195" y="215" width="410" height="250" rx="16" fill="{me}"/><rect x="300" y="290" width="200" height="100" rx="50" fill="#c9ced8" stroke="#15171c" stroke-width="10"/><rect id="t" x="305" y="295" width="190" height="90" rx="45" fill="{guest}"/><circle id="k" cx="350" cy="340" r="34" fill="#fff" stroke="#15171c" stroke-width="10"/><g id="s"><path d="M400 222L518 262V340C518 404 466 442 400 462C334 442 282 404 282 340V262Z" fill="#15171c"/><path d="M362 342l28 28 52-58" fill="none" stroke="#fff" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/></g></svg>
